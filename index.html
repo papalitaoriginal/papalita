@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -1741,7 +1740,7 @@ main {
 /* Search > Restaurants only. Leave dishes, home carousel and store pages unchanged. */
 @media (max-width: 699px) {
   #results .restaurant-results-grid { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px !important; align-items:stretch; }
-  #results .restaurant-results-grid > .card.big { display:flex !important; flex-direction:column !important; grid-template-columns:none !important; grid-template-rows:none !important; width:100% !important; height:auto !important; min-height:0 !important; margin:0 !important; border-radius:15px !important; overflow:hidden !important; box-shadow:0 3px 12px rgba(0,0,0,.06) !important; }
+  #results .restaurant-results-grid > .card.big { display:flex !important; flex-direction:column !important; grid-template-columns:none !important; grid-template-rows:none !important; width:100% !important; height:auto!important; min-height:0 !important; margin:0 !important; border-radius:15px !important; overflow:hidden !important; box-shadow:0 3px 12px rgba(0,0,0,.06) !important; }
   #results .restaurant-results-grid > .card.big > .ph { display:block !important; width:100% !important; height:102px !important; min-height:102px !important; flex:none !important; aspect-ratio:auto !important; --ar:unset !important; }
   #results .restaurant-results-grid > .card.big > .ph img { width:100% !important; height:100% !important; object-fit:cover !important; }
   #results .restaurant-results-grid > .card.big > .bd { display:flex !important; flex-direction:column !important; padding:9px 10px 11px !important; gap:5px !important; flex:1 !important; min-width:0 !important; overflow:hidden !important; }
@@ -2372,5 +2371,190 @@ main {
 <script src="js/app.js?v=20261117-home-slideshow"></script>
 
 <script src="./js/notifications.js?v=20261107-customer-v5" defer></script>
+
+<!-- PAPALITA 12% OWNER PLATFORM FEE -->
+<script id="papalita-owner-fee">
+(() => {
+  const PAPALITA_FEE_RATE = 0.12; // 12% para sa Papalita owner
+
+  const parsePeso = (txt) => {
+    if (!txt) return 0;
+    const clean = String(txt).replace(/,/g, '');
+    const match = clean.match(/-?\d+(?:\.\d+)?/);
+    return match ? parseFloat(match[0]) : 0;
+  };
+
+  const formatPeso = (num) =>
+    '₱' + (Math.round((Number(num) || 0) * 100) / 100).toLocaleString('en-PH', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+
+  function updatePbarTotal(formattedTotal) {
+    const pbar = document.querySelector('.pbar');
+    if (!pbar) return;
+
+    // Check child nodes (both text nodes and inline elements) for peso amount
+    for (let i = pbar.childNodes.length - 1; i >= 0; i--) {
+      const node = pbar.childNodes[i];
+      if (node.nodeType === Node.TEXT_NODE && node.textContent.includes('₱')) {
+        const updated = node.textContent.replace(/₱[\d,]+(?:\.\d+)?/, formattedTotal);
+        if (node.textContent !== updated) node.textContent = updated;
+        return;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE && node.textContent.includes('₱')) {
+        const updated = node.textContent.replace(/₱[\d,]+(?:\.\d+)?/, formattedTotal);
+        if (node.textContent !== updated) node.textContent = updated;
+        return;
+      }
+    }
+  }
+
+  function syncCheckoutFee() {
+    // 1. Order Review / Checkout Summary (.sum)
+    document.querySelectorAll('.sum').forEach((sumEl) => {
+      const rows = Array.from(sumEl.querySelectorAll(':scope > div.r:not(.tot):not([data-pp-fee-row])'));
+      const totRow = sumEl.querySelector(':scope > div.r.tot');
+      if (!rows.length || !totRow) return;
+
+      let subtotal = 0;
+      let otherCharges = 0;
+
+      rows.forEach((r, idx) => {
+        const label = (r.firstElementChild?.textContent || '').toLowerCase();
+        const valText = r.lastElementChild?.textContent || '';
+        let val = parsePeso(valText);
+        if (valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
+          val = -Math.abs(val);
+        }
+        if (idx === 0 || label.includes('subtotal') || label.includes('item')) {
+          subtotal = val;
+        } else {
+          otherCharges += val;
+        }
+      });
+
+      const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
+      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges) * 100) / 100);
+
+      let feeRow = sumEl.querySelector(':scope > [data-pp-fee-row]');
+      if (!feeRow) {
+        feeRow = document.createElement('div');
+        feeRow.className = 'r';
+        feeRow.setAttribute('data-pp-fee-row', '1');
+        feeRow.innerHTML = '<span>Papalita Fee (12%)</span><span></span>';
+        sumEl.insertBefore(feeRow, totRow);
+      }
+      const nextFeeText = formatPeso(fee);
+      if (feeRow.lastElementChild.textContent !== nextFeeText) {
+        feeRow.lastElementChild.textContent = nextFeeText;
+      }
+
+      const nextTotText = formatPeso(newTotal);
+      if (totRow.lastElementChild && totRow.lastElementChild.textContent !== nextTotText) {
+        totRow.lastElementChild.textContent = nextTotText;
+      }
+
+      updatePbarTotal(nextTotText);
+    });
+
+    // 2. Digital Receipt (.pp-receipt-totals)
+    document.querySelectorAll('.pp-receipt-totals').forEach((recEl) => {
+      const rows = Array.from(recEl.querySelectorAll(':scope > div:not(.pp-receipt-total):not([data-pp-fee-row])'));
+      const totRow = recEl.querySelector(':scope > div.pp-receipt-total');
+      if (!rows.length || !totRow) return;
+
+      let subtotal = 0;
+      let otherCharges = 0;
+
+      rows.forEach((r, idx) => {
+        const label = (r.querySelector('dt')?.textContent || '').toLowerCase();
+        const valText = r.querySelector('dd')?.textContent || '';
+        let val = parsePeso(valText);
+        if (valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
+          val = -Math.abs(val);
+        }
+        if (idx === 0 || label.includes('subtotal') || label.includes('item')) {
+          subtotal = val;
+        } else {
+          otherCharges += val;
+        }
+      });
+
+      const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
+      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges) * 100) / 100);
+
+      let feeRow = recEl.querySelector(':scope > [data-pp-fee-row]');
+      if (!feeRow) {
+        feeRow = document.createElement('div');
+        feeRow.setAttribute('data-pp-fee-row', '1');
+        feeRow.innerHTML = '<dt>Papalita Fee (12%)</dt><dd></dd>';
+        recEl.insertBefore(feeRow, totRow);
+      }
+      const nextFeeText = formatPeso(fee);
+      if (feeRow.querySelector('dd').textContent !== nextFeeText) {
+        feeRow.querySelector('dd').textContent = nextFeeText;
+      }
+
+      const totDd = totRow.querySelector('dd');
+      const nextTotText = formatPeso(newTotal);
+      if (totDd && totDd.textContent !== nextTotText) {
+        totDd.textContent = nextTotText;
+      }
+    });
+  }
+
+  // 3. Iapil ang 12% fee sa Supabase order insert payload
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    const method = (init.method || (typeof input !== 'string' ? input?.method : 'GET') || 'GET').toUpperCase();
+
+    if (method === 'POST' && url.includes('/rest/v1/orders') && typeof init.body === 'string') {
+      try {
+        const parsed = JSON.parse(init.body);
+        const applyFee = (order) => {
+          if (!order || typeof order !== 'object' || order._ppFeeApplied) return order;
+          const itemsSum = Array.isArray(order.items)
+            ? order.items.reduce((s, it) => s + (Number(it.price || it.unit_price || 0) * Number(it.qty || it.quantity || 1)), 0)
+            : 0;
+          const subtotal = Number(order.subtotal ?? itemsSum ?? 0);
+          if (subtotal <= 0) return order;
+
+          const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
+          const copy = { ...order, platform_fee: fee, _ppFeeApplied: true };
+          if (typeof copy.total === 'number') copy.total = Math.round((copy.total + fee) * 100) / 100;
+          if (typeof copy.total_amount === 'number') copy.total_amount = Math.round((copy.total_amount + fee) * 100) / 100;
+          delete copy._ppFeeApplied;
+          return copy;
+        };
+
+        const withFee = Array.isArray(parsed) ? parsed.map(applyFee) : applyFee(parsed);
+        const res = await origFetch(input, { ...init, body: JSON.stringify(withFee) });
+
+        // Fallback kung wala pa na-add ang platform_fee column sa Supabase table
+        if (!res.ok && res.status === 400) {
+          const errText = await res.clone().text();
+          if (errText.includes('platform_fee')) {
+            const stripCol = (o) => { const c = { ...o }; delete c.platform_fee; return c; };
+            const fallbackBody = Array.isArray(withFee) ? withFee.map(stripCol) : stripCol(withFee);
+            return origFetch(input, { ...init, body: JSON.stringify(fallbackBody) });
+          }
+        }
+        return res;
+      } catch (_) {
+        // Continue normal request if body is not JSON
+      }
+    }
+    return origFetch(input, init);
+  };
+
+  const observer = new MutationObserver(() => requestAnimationFrame(syncCheckoutFee));
+  window.addEventListener('DOMContentLoaded', () => {
+    syncCheckoutFee();
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+})();
+</script>
 </body>
-</html>
+ </html>
