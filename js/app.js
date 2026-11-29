@@ -99,14 +99,14 @@ const ALL = () => RS.flatMap(r => r.items.map(i => ({ item: i, rest: r })));
 const brg = () => window.BRGYS.find(b => b.n === (S.loc || {}).brgy) || window.BRGYS[0];
 const feeOf = (barangay = S.loc.brgy) => deliveryFees.get(barangay) ?? null;
 const iso = d => new Date(d).toISOString();
-function seed(){return {v:1,user:{id:null,name:'',email:'',phone:'',photo:'',in:false},users:{},recent:[],cart:{rid:null,lines:[]},fav:{items:[],rests:[]},promo:null,orders:[],cater:[],notes:[],addrs:[],pay:[],loc:{label:C.location?.label||'Poblacion, Alegria',brgy:'Poblacion',perm:'unknown'}};}
+function seed(){return {v:1,user:{id:null,name:'',email:'',phone:'',photo:'',in:false},users:{},recent:[],dismissedAgain:[],cart:{rid:null,lines:[]},fav:{items:[],rests:[]},promo:null,orders:[],cater:[],notes:[],addrs:[],pay:[],loc:{label:C.location?.label||'Poblacion, Alegria',brgy:'Poblacion',perm:'unknown'}};}
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!S || S.v !== 1) S = seed();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 // Migrate only authenticated, server-confirmed orders from the previous cache.
 const realId=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||''));
 S.orders=(S.orders||[]).filter(o=>realId(o.id)&&realId(o.uid)&&(o.source==='supabase'||o.demo===false)).map(o=>{const copy={...o,source:'supabase',pay:{...o.pay}};delete copy.demo;delete copy.pay.demo;return copy;});
 S.cater=(S.cater||[]).filter(q=>realId(q.id)&&realId(q.uid));
-S.notes=[];S.users=S.users||{};S.cart=S.cart||{rid:null,lines:[]};S.promo=null;S.pay=[];
+S.notes=[];S.users=S.users||{};S.dismissedAgain=Array.isArray(S.dismissedAgain)?S.dismissedAgain.map(String):[];S.cart=S.cart||{rid:null,lines:[]};S.promo=null;S.pay=[];
 const unread=()=>S.notes.filter(n=>!n.read&&n.uid===S.user.id).length;
 const cartCount = () => S.cart.lines.reduce((a, l) => a + l.qty, 0);
 // Backward-compatible migration: old carts had one rid for all lines.
@@ -128,7 +128,21 @@ const cartGroups = (cart = S.cart) => {
   }));
 };
 
-const notify = (type, t, b, who) => { S.notes.unshift({ id: uid('n'), type, t, b, at: Date.now(), read: false, uid: who || S.user.id }); save(); };
+const extractOrderRef = (...parts) => {
+  for (const part of parts) {
+    const text = String(part || '');
+    const uuid = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
+    if (uuid) return uuid[0];
+    const legacy = text.match(/FD-\d+/i);
+    if (legacy) return legacy[0];
+  }
+  return '';
+};
+const notify = (type, t, b, whoOrMeta) => {
+  const meta = whoOrMeta && typeof whoOrMeta === 'object' ? whoOrMeta : { uid: whoOrMeta };
+  S.notes.unshift({ id: uid('n'), type, t, b, at: Date.now(), read: false, uid: meta.uid || S.user.id, ...(meta.orderId ? { orderId: meta.orderId } : {}), ...(meta.caterId ? { caterId: meta.caterId } : {}) });
+  save();
+};
 
 /* ---------- domain ---------- */
 const nowMin = () => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date()); return +p[0].value % 24 * 60 + +p[2].value; };
@@ -488,6 +502,37 @@ function watchHomeVoucher(){
   },1000),setInterval(refresh,60000));
 }
 const customerFooter = () => `<footer class="pp-customer-footer"><span>Papalita · Good Food, Good Mood.</span><nav aria-label="Footer"><button type="button" data-a="about-papalita">About</button><a href="#/support">Contact</a><button type="button" data-papalita-legal>Terms & Privacy</button></nav></footer>`;
+function orderAgainSection() {
+  const dismissed = new Set((S.dismissedAgain || []).map(String));
+  const past = myOrders()
+    .filter(o => o.status === 'completed' && !dismissed.has(String(o.id)) && R(o.rid))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 4);
+  if (!past.length) return '';
+  return `<div class="sec" aria-label="Order again">
+    <div class="sec-h"><h2>Order again</h2><a class="link gl" href="#/orders?t=history">History ${ic('arrow',16)}</a></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">
+      ${past.map(o => {
+        const store = R(o.rid) || { name: 'Store' };
+        const summary = o.items.map(l => `${l.qty}× ${l.name}`).join(', ');
+        const canReorder = isOpen(store) && o.items.some(l => ITEM(l.itemId)?.item.available);
+        return `<article class="panel" style="margin:0;display:flex;flex-direction:column;gap:10px">
+          <div class="row sp" style="align-items:flex-start;gap:10px">
+            <div class="grow" style="min-width:0">
+              <b>${esc(store.name)}</b>
+              <p class="mu sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(summary || 'Previous order')}</p>
+            </div>
+            <button type="button" class="ib" data-a="hideagain" data-id="${esc(o.id)}" aria-label="Remove ${esc(store.name)} order from Order Again" style="width:32px;height:32px;flex:none">${ic('x',16)}</button>
+          </div>
+          <div class="row sp">
+            <b>${peso(o.total)}</b>
+            <button type="button" class="btn ${canReorder ? 'p' : 's'} sm" data-a="reorder" data-id="${esc(o.id)}">Reorder</button>
+          </div>
+        </article>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
 V.home = () => {
   const act = myOrders().find(isCurrent);
   return {html:`<section class="view pp-customer-home">
@@ -507,6 +552,7 @@ V.home = () => {
     <div class="search pp-home-search" id="hs"><div class="sbox">${ic('search',21)}<input id="q" type="search" placeholder="Search food or stores" aria-label="Search food or stores" aria-controls="sg" autocomplete="off"><button class="ib" data-a="clearq" aria-label="Clear search" hidden>${ic('x',18)}</button><button class="ib" data-a="filters" aria-label="Search filters">${ic('sliders',19)}</button></div><div id="sg"></div></div>
     ${CATS.length?`<div class="pp-categories" role="group" aria-label="Menu categories"><button class="chipc on" data-a="hcat" data-id="all" aria-pressed="true">${ic('grid',16)}All food</button>${CATS.map(c=>`<button class="chipc" data-a="hcat" data-id="${esc(c.id)}" aria-pressed="false">${esc(c.name)}</button>`).join('')}</div>`:''}
     ${act?`<a class="mint row" href="#/track/${esc(act.id)}" style="margin-top:18px">${ic(orderStatus.mode(act)==='pickup'?'store':'orders',24)}<span class="grow"><b>Your order</b><br><span class="sm mu">${esc(R(act.rid)?.name || 'Store')} · ${esc(orderStatus.copy(act)[0])}</span></span>${ic('chev',18)}</a>`:''}
+    ${orderAgainSection()}
     <div class="sec"><div class="sec-h"><h2>Stores near you</h2><button class="link gl" data-a="qa" data-id="rests">See all ${ic('arrow',16)}</button></div><div class="store-swipe" id="cur" aria-label="Stores near you"></div></div>
     <div class="sec"><div class="sec-h"><h2>On the menu</h2><button class="link gl" data-a="qa" data-id="order">See all ${ic('arrow',16)}</button></div><div class="chips popular-chips" role="group" aria-label="Filter menu"><button class="chip on" data-a="pcat" data-id="all" aria-pressed="true">All food</button>${CATS.map(c=>`<button class="chip" data-a="pcat" data-id="${esc(c.id)}" aria-pressed="false">${esc(c.name)}</button>`).join('')}</div><div class="popular-grid" id="popular-dishes"></div></div>
     ${RS.some(r=>r.catering)?`<a class="mint row home-promo-card" href="#/catering">${ic('box',24)}<span class="grow"><b>Bring everyone to the table.</b><br><span class="sm mu">Ask participating stores about catering.</span></span>${ic('arrow',19)}</a>`:''}
@@ -666,7 +712,7 @@ V.cartView = () => {
   <div class="field" style="margin-top:14px"><label for="di">Instructions (optional)</label><textarea class="in" id="di" maxlength="200" placeholder="Gate color, landmarks, leave at lobby…"></textarea></div>
   ${CK.fulfillment === 'pickup' ? '' : `<div class="rv-lab" style="margin-top:24px"><span>Tip your rider</span><span class="sm mu" style="letter-spacing:0;text-transform:none;font-weight:600">Optional</span></div><div class="chips">${[0, 20, 30, 50, 100].map(v => `<button class="chip ${tip === v ? 'on' : ''}" data-a="tip" data-v="${v}" aria-pressed="${tip === v}">${v ? peso(v) : 'No tip'}</button>`).join('')}</div>`}
   <div style="margin-top:14px">${promoBox(c)}</div>
-  <div class="sum" style="margin-top:18px;font-size:18px"><div class="r mu"><span>Order Subtotal</span><b style="color:var(--ink)">${peso(c.sub)}</b></div><div class="r mu"><span>${CK.fulfillment === 'pickup' ? 'Pickup Fee' : deliveryConfig?.enabled ? 'Delivery fee' : 'Delivery fee estimate'}</span><b style="color:var(--ink)">${fee}</b></div>${c.disc && c.promo?.type !== 'ship' ? `<div class="r gl"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><b>−${peso(c.disc)}</b></div>` : ''}${tip ? `<div class="r mu"><span>Rider tip</span><b style="color:var(--ink)">${peso(tip)}</b></div>` : ''}<p class="sm mu">Check tax details with the store.</p></div>
+  <div class="sum" style="margin-top:18px;font-size:18px"><div class="r mu"><span>Order Subtotal</span><b style="color:var(--ink)">${peso(c.sub)}</b></div><div class="r mu"><span>${CK.fulfillment === 'pickup' ? 'Pickup Fee' : deliveryConfig?.enabled ? 'Delivery fee' : 'Delivery fee estimate'}</span><b style="color:var(--ink)">${fee}</b></div>${c.disc && c.promo?.type !== 'ship' ? `<div class="r gl"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><b>−${peso(c.disc)}</b></div>` : ''}${tip ? `<div class="r mu"><span>Rider tip</span><b style="color:var(--ink)">${peso(tip)}</b></div>` : ''}<div class="r tot"><span>Total</span><b>${c.feeKnown ? peso(c.total + tip) : 'Fee unavailable'}</b></div><p class="sm mu">Check tax details with the store.</p></div>
   ${!c.feeKnown&&deliveryConfig?.enabled===false?'<p class="note" style="margin-top:15px">Delivery charges are not configured for this barangay. Choose pickup or contact the store.</p>':''}
   ${!c.minOk ? `<p class="err" style="margin:10px 0">Some stores have not reached their minimum order amount.</p>` : ''}
   <button class="pbar" id="place" data-a="place" data-total="${c.total+tip}" ${c.minOk&&c.feeKnown&&!c.perr?'':'disabled'}><span>Place Order</span><i></i><b>${c.feeKnown?peso(c.total+tip):'Fee unavailable'}</b></button>
@@ -693,6 +739,7 @@ async function loadDeliveryConfig() {
   if (deliveryConfig) return deliveryConfig;
   if (deliveryConfigRequest) return deliveryConfigRequest;
   deliveryConfigRequest = (async () => {
+    if (!window.PAPALITA_DB) throw Error('Delivery setup could not load. Retry.');
     const {data,error} = await window.PAPALITA_DB.rpc('papalita_delivery_checkout_config');
     if (error && !['PGRST202','42883'].includes(error.code)) throw Error('Delivery setup could not load. Retry.');
     deliveryConfig = data?.enabled === true ? data : {enabled:false};
@@ -879,7 +926,7 @@ function finishCheckout(attempt, orders) {
   nav('/confirmation/' + orders[0].id);
   for (const order of newOrders) {
     try {
-      notify('order', `Order submitted · ${order.id}`, 'Your order was saved.');
+      notify('order', `Order submitted · ${order.id}`, 'Your order was saved.', { orderId: order.id });
       Promise.resolve(window.PAPALITA_NOTIFICATIONS?.orderPlaced(order.id)).catch(error => console.warn('[Papalita] Order phone alert:', error.message));
     } catch (error) { console.warn('[Papalita] Order phone alert:', error.message); }
   }
@@ -1349,8 +1396,8 @@ const clearSession=()=>{try{sessionStorage.removeItem('foodie.alegria.session');
 const normPhone=p=>{p=String(p||'').replace(/[\s-]/g,'');return p.startsWith('+63')?'0'+p.slice(3):p;};
 const pwOk=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
 const pwScore=p=>Number(p.length>=8)+Number(/[a-z]/.test(p)&&/[A-Z]/.test(p))+Number(/\d/.test(p))+Number(/[^A-Za-z0-9]/.test(p)||p.length>=12);
-const BUCKET = ['fav', 'addrs', 'pay', 'cart', 'promo', 'loc', 'recent'];
-const freshBucket = brgy => ({ fav: { items: [], rests: [] }, addrs: [], pay: [], cart: { rid: null, lines: [] }, promo: null, recent: [], loc: { label: (brgy || 'Poblacion') + ', Alegria', brgy: brgy || 'Poblacion', perm: 'unknown' } });
+const BUCKET = ['fav', 'addrs', 'pay', 'cart', 'promo', 'loc', 'recent', 'dismissedAgain'];
+const freshBucket = brgy => ({ fav: { items: [], rests: [] }, addrs: [], pay: [], cart: { rid: null, lines: [] }, promo: null, recent: [], dismissedAgain: [], loc: { label: (brgy || 'Poblacion') + ', Alegria', brgy: brgy || 'Poblacion', perm: 'unknown' } });
 function stashUser() { if (!S.user || !S.user.id) return; (S.users = S.users || {})[S.user.id] = Object.assign(Object.fromEntries(BUCKET.map(k => [k, S[k]])), { prof: { name: S.user.name, email: S.user.email, phone: S.user.phone, photo: S.user.photo || '' } }); }
 function adoptUser(acc) { S.users = S.users || {}; const b = S.users[acc.id] || {}, f = freshBucket(acc.brgy); BUCKET.forEach(k => S[k] = b[k] !== undefined ? b[k] : f[k]); const p = b.prof || {}; S.user = { id: acc.id, name: p.name || acc.name, email: p.email ?? acc.email ?? '', phone: p.phone || acc.phone, photo: p.photo || '', in: false }; }
 const own=x=>realId(S.user.id)&&x.uid===S.user.id;
@@ -1992,8 +2039,42 @@ hideagain: b => {
   addrdel: b => confirmDlg('Delete this address?', 'Delete', true).then(ok => { if (ok) { S.addrs = S.addrs.filter(a => a.id !== b.dataset.id); if (S.addrs.length && !S.addrs.some(a => a.def)) S.addrs[0].def = true; save(); toast('Address deleted.'); render(); } }),
   payform:payPick,
   ftb: b => { FT = b.dataset.v; render(); }, ntab: b => { NT = b.dataset.v; render(); }, readall: () => { myNotes().forEach(n => n.read = true); save(); updateChrome(); render(); },
-  nopen: b => { const n = S.notes.find(x => x.id === b.dataset.id); n.read = true; save(); updateChrome(); const m = n.t.match(/FD-\d+/); if (n.type === 'order' && m && ORD(m[0])) go('/track/' + m[0]); else if (n.type === 'promo') go('/promos'); else render(); },
-  logout: () => confirmDlg('Log out of Papalita?', 'Log out').then(async ok => { if(ok){await window.PAPALITA_NOTIFICATIONS?.disconnectPhone();const result=await authDB().auth.signOut();if(result.error)return toast('Could not sign out: '+result.error.message);S.user.in=false; clearSession(); save(); AU.view = 'login'; render(); } }),
+  nopen: b => {
+    const n = S.notes.find(x => x.id === b.dataset.id);
+    if (!n) return;
+    n.read = true;
+    save();
+    updateChrome();
+    const refId = n.orderId || n.caterId || extractOrderRef(n.t, n.b);
+    if (n.type === 'order') {
+      if (n.caterId || (refId && (S.cater || []).some(q => q.id === refId && own(q)))) {
+        go('/catering/sent/' + encodeURIComponent(refId));
+      } else if (refId && (ORD(refId) || realId(refId))) {
+        go('/track/' + encodeURIComponent(refId));
+      } else {
+        go('/orders');
+      }
+    } else if (n.type === 'promo') {
+      go('/promos');
+    } else {
+      render();
+    }
+  },
+  logout: () => confirmDlg('Log out of Papalita?', 'Log out').then(async ok => {
+    if (!ok) return;
+    try {
+      await window.PAPALITA_NOTIFICATIONS?.disconnectPhone();
+      const result = await authDB().auth.signOut();
+      if (result.error) return toast('Could not sign out: ' + result.error.message);
+      S.user.in = false;
+      clearSession();
+      save();
+      AU.view = 'login';
+      render();
+    } catch (error) {
+      toast('Could not sign out: ' + (error.message || 'Please try again.'));
+    }
+  }),
   clrrecent: () => { S.recent = []; save(); const g = $('#sg'); g && (g.innerHTML = ''); },
   install: () => window.PapalitaInstall?.open(), noinstall: () => window.PapalitaInstall?.dismiss(),
   'retry-catalogue': () => location.reload(),
@@ -2097,7 +2178,7 @@ document.addEventListener('submit', async e => { e.preventDefault(); const f = e
       const q=fromCateringRow(data);
       S.cater=(S.cater||[]).filter(x=>x.id!==q.id);
       S.cater.unshift(q);S.user.phone=q.phone;
-      notify('order',`Catering request sent · ${q.id}`,`${R(q.rid).name} will confirm by phone or message.`);
+      notify('order',`Catering request sent · ${q.id}`,`${R(q.rid)?.name || 'Store'} will confirm by phone or message.`, { caterId: q.id });
       save();go('/catering/sent/'+q.id);
     } catch(error) {toast('Request not sent: '+(error.message||'Unknown error'));}
     finally {if(btn){btn.disabled=false;btn.textContent='Send request';}}
@@ -2118,7 +2199,7 @@ const recentHTML = () => (S.recent || []).length ? `<div class="sugg"><div class
 document.addEventListener('focusin', e => { if (e.target.id === 'q' && !e.target.value && $('#sg')) $('#sg').innerHTML = recentHTML(); });
 document.body.insertAdjacentHTML('beforeend', '<div id="offline" role="status" hidden>You are offline. Some features may not work.</div>');
 const netUi = () => { const o = $('#offline'); if (o) o.hidden = navigator.onLine !== false; }; window.addEventListener('online', netUi); window.addEventListener('offline', () => { const o = $('#offline'); o && (o.hidden = false); });
-authDB().auth.onAuthStateChange((event)=>{
+window.PAPALITA_DB?.auth.onAuthStateChange((event)=>{
   if(event==='PASSWORD_RECOVERY')setTimeout(()=>{AU.view='reset';render();},0);
   if(event==='SIGNED_OUT'){
     pendingGoogleProfile=null;
