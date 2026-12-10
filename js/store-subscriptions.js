@@ -57,6 +57,9 @@
     const { data, error } = await db.rpc(name, args);
     if (error) {
       if (error.code === 'PGRST202' || error.code === '42883') {
+        if (name === 'papalita_billing_admin_adjust') {
+          throw new Error('Run the papalita_billing_admin_adjust SQL function in Supabase first.');
+        }
         throw new Error('Subscriptions are being set up. Please try again later.');
       }
       throw error;
@@ -215,6 +218,69 @@
               p_store: store.store_id, p_fee: fee.value, p_instructions: instructions.value.trim()
             });
             if (target.isConnected) { feedback.textContent = 'Monthly rate saved.'; toast('Monthly rate saved.'); }
+          });
+        };
+
+        // Edit / Reset subscription (Freebies)
+        const adjustDetails = document.createElement('details');
+        const adjustSummary = document.createElement('summary');
+        adjustSummary.textContent = 'Edit / Reset subscription (Freebies)';
+        adjustDetails.append(adjustSummary);
+        section.append(adjustDetails);
+
+        const adjustForm = document.createElement('form');
+        adjustDetails.append(adjustForm);
+
+        const action = field(adjustForm, 'Action', 'select', { required: '' });
+        for (const [value, label] of [
+          ['reset_trial', 'Reset to fresh (Store can claim 7-day free trial again)'],
+          ['grant_trial', 'Grant free trial / freebie days'],
+          ['grant_paid', 'Extend active subscription (Freebie days)'],
+          ['expire_now', 'End / Expire subscription now']
+        ]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = label;
+          action.append(option);
+        }
+
+        const days = field(adjustForm, 'Freebie days to add', 'input', {
+          type: 'number', min: '1', max: '365', step: '1', value: '7'
+        });
+        days.parentElement.hidden = true;
+
+        action.onchange = () => {
+          const needsDays = action.value === 'grant_trial' || action.value === 'grant_paid';
+          days.parentElement.hidden = !needsDays;
+          days.required = needsDays;
+        };
+
+        const applyAdjust = button(adjustForm, 'Apply subscription update', 'submit');
+        const adjustFeedback = line(adjustForm, '');
+        adjustFeedback.setAttribute('role', 'status');
+
+        adjustForm.onsubmit = event => {
+          event.preventDefault();
+          const selected = action.value;
+          const freebieDays = ['grant_trial', 'grant_paid'].includes(selected) ? Number(days.value) : 0;
+          const confirmMessages = {
+            reset_trial: `Reset ${store.store_name}'s subscription so they can claim a fresh 7-day free trial again?`,
+            grant_trial: `Grant ${freebieDays} freebie trial day(s) to ${store.store_name}?`,
+            grant_paid: `Extend ${store.store_name}'s active subscription by ${freebieDays} freebie day(s)?`,
+            expire_now: `End ${store.store_name}'s active trial/subscription immediately?`
+          };
+          if (!window.confirm(confirmMessages[selected])) return;
+
+          return submit(applyAdjust, adjustFeedback, async () => {
+            await rpc(db, 'papalita_billing_admin_adjust', {
+              p_store: store.store_id,
+              p_action: selected,
+              p_days: freebieDays
+            });
+            if (target.isConnected) {
+              toast('Store subscription updated.');
+              await refresh();
+            }
           });
         };
 
