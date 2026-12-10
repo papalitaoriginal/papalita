@@ -8,6 +8,29 @@
   });
   const displayDate = value => value ? calendar.format(new Date(value)) : '—';
   const paymentStatus = { pending: 'Pending review', confirmed: 'Confirmed', rejected: 'Needs correction' };
+  const fallbackSeenIds = new Set();
+
+  function getSeenNoticeIds(storeId) {
+    const key = 'papalita_billing_seen_' + storeId;
+    try {
+      const raw = window.sessionStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return fallbackSeenIds;
+    }
+  }
+
+  function markNoticeIdsSeen(storeId, ids) {
+    const key = 'papalita_billing_seen_' + storeId;
+    const seen = getSeenNoticeIds(storeId);
+    for (const id of ids) seen.add(id);
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify([...seen]));
+    } catch {
+      for (const id of ids) fallbackSeenIds.add(id);
+    }
+  }
 
   function card(parent, title, detail) {
     const section = document.createElement('section');
@@ -78,18 +101,186 @@
     });
   }
 
+  function showNoticePopup(db, storeId, notices, onMarkedRead) {
+    if (!Array.isArray(notices) || !notices.length) return false;
+    if (document.getElementById('ps-billing-notice-modal')) return false;
+
+    const seen = getSeenNoticeIds(storeId);
+    const unseen = notices.filter(item => item && item.id && !seen.has(item.id));
+    if (!unseen.length) return false;
+
+    const ids = unseen.map(item => item.id);
+    markNoticeIdsSeen(storeId, ids);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ps-billing-notice-modal';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'ps-billing-notice-modal-title');
+    Object.assign(overlay.style, {
+      position: 'fixed',
+      inset: '0',
+      zIndex: '9999',
+      background: 'rgba(15, 23, 42, 0.55)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '16px'
+    });
+
+    const dialog = document.createElement('div');
+    dialog.className = 'ps-card';
+    Object.assign(dialog.style, {
+      background: '#ffffff',
+      borderRadius: '14px',
+      borderLeft: '5px solid #087f45',
+      maxWidth: '440px',
+      width: '100%',
+      maxHeight: '85vh',
+      overflowY: 'auto',
+      padding: '20px',
+      margin: '0',
+      boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)'
+    });
+    overlay.append(dialog);
+
+    const badgeTag = document.createElement('span');
+    badgeTag.textContent = 'Subscription Update';
+    Object.assign(badgeTag.style, {
+      display: 'inline-block',
+      fontSize: '12px',
+      fontWeight: '600',
+      color: '#087f45',
+      background: '#e7f7ef',
+      padding: '3px 10px',
+      borderRadius: '999px',
+      marginBottom: '10px'
+    });
+    dialog.append(badgeTag);
+
+    unseen.forEach((notice, index) => {
+      const itemWrap = document.createElement('div');
+      if (index > 0) {
+        Object.assign(itemWrap.style, {
+          borderTop: '1px solid #e2e8f0',
+          marginTop: '12px',
+          paddingTop: '12px'
+        });
+      }
+      const heading = document.createElement('h2');
+      if (index === 0) heading.id = 'ps-billing-notice-modal-title';
+      heading.textContent = notice.title;
+      heading.style.margin = '0 0 6px 0';
+      itemWrap.append(heading);
+
+      line(itemWrap, notice.message);
+      const stamp = line(itemWrap, displayDate(notice.created_at));
+      stamp.style.fontSize = '12px';
+      stamp.style.opacity = '0.75';
+      dialog.append(itemWrap);
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'ps-toolbar';
+    actions.style.marginTop = '16px';
+    dialog.append(actions);
+
+    const acknowledge = button(actions, 'Got it, mark as read');
+    Object.assign(acknowledge.style, {
+      background: '#087f45',
+      color: '#ffffff',
+      borderColor: '#087f45'
+    });
+
+    const closeBtn = button(actions, 'Close');
+    const feedback = line(dialog, '');
+    feedback.setAttribute('role', 'status');
+
+    function cleanup() {
+      document.removeEventListener('keydown', onKeyDown);
+      overlay.remove();
+    }
+
+    function onKeyDown(event) {
+      if (event.key === 'Escape') cleanup();
+    }
+
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) cleanup();
+    });
+    document.addEventListener('keydown', onKeyDown);
+
+    closeBtn.onclick = cleanup;
+
+    acknowledge.onclick = () => submit(acknowledge, feedback, async () => {
+      await rpc(db, 'papalita_billing_read_notice', {
+        p_store: storeId,
+        p_notice_id: unseen.length === 1 ? unseen[0].id : null
+      });
+      cleanup();
+      if (onMarkedRead) onMarkedRead(ids);
+    });
+
+    document.body.append(overlay);
+    acknowledge.focus();
+    return true;
+  }
+
+  function renderNoticeCard(parent, db, storeId, notice, onRead, onViewSubscription) {
+    const box = card(parent, notice.title, notice.message);
+    box.style.borderLeft = '4px solid #087f45';
+    box.style.background = '#f3faf6';
+    line(box, displayDate(notice.created_at));
+
+    const actions = document.createElement('div');
+    actions.className = 'ps-toolbar';
+    box.append(actions);
+
+    if (onViewSubscription) {
+      button(actions, 'View subscription').onclick = onViewSubscription;
+    }
+
+    const mark = button(actions, 'Mark as read');
+    const feedback = line(box, '');
+    feedback.setAttribute('role', 'status');
+    mark.onclick = () => submit(mark, feedback, async () => {
+      await rpc(db, 'papalita_billing_read_notice', {
+        p_store: storeId,
+        p_notice_id: notice.id
+      });
+      box.remove();
+      if (onRead) onRead(notice.id);
+    });
+  }
+
   // The merchant portal redraws on order refreshes. Keep this element and its
   // form state when the same store's subscription page is redrawn.
   function merchant(target, db, storeId, toast) {
     const connected = () => target.isConnected;
     async function load() {
-      const data = await rpc(db, 'papalita_billing_store', { p_store: storeId });
+      const [data, notices] = await Promise.all([
+        rpc(db, 'papalita_billing_store', { p_store: storeId }),
+        rpc(db, 'papalita_billing_get_notices', { p_store: storeId }).catch(() => [])
+      ]);
       if (!connected()) return;
       target.replaceChildren();
       const toolbar = document.createElement('div');
       toolbar.className = 'ps-toolbar';
       target.append(toolbar);
       button(toolbar, 'Refresh status').onclick = refresh;
+
+      if (Array.isArray(notices) && notices.length) {
+        const openedPopup = showNoticePopup(db, storeId, notices, () => {
+          if (connected()) void refresh();
+        });
+        if (!openedPopup && toast) {
+          toast(notices[0].title);
+        }
+        for (const notice of notices) {
+          renderNoticeCard(target, db, storeId, notice);
+        }
+      }
+
       const now = Date.parse(data.now);
       const current = card(target, periodLabel(data, now));
       if (data.trial_ends_at) line(current, 'Free trial ends ' + displayDate(data.trial_ends_at));
@@ -221,7 +412,7 @@
           });
         };
 
-        // Edit / Reset subscription (Freebies)
+        // Edit / Reset subscription (Freebies) + Store Notification
         const adjustDetails = document.createElement('details');
         const adjustSummary = document.createElement('summary');
         adjustSummary.textContent = 'Edit / Reset subscription (Freebies)';
@@ -249,13 +440,18 @@
         });
         days.parentElement.hidden = true;
 
+        const customNote = field(adjustForm, 'Notification message to store (optional)', 'input', {
+          maxlength: '240',
+          placeholder: 'Leave blank for default notif (e.g. Freebie promo para sa imong store!)'
+        });
+
         action.onchange = () => {
           const needsDays = action.value === 'grant_trial' || action.value === 'grant_paid';
           days.parentElement.hidden = !needsDays;
           days.required = needsDays;
         };
 
-        const applyAdjust = button(adjustForm, 'Apply subscription update', 'submit');
+        const applyAdjust = button(adjustForm, 'Apply & notify store', 'submit');
         const adjustFeedback = line(adjustForm, '');
         adjustFeedback.setAttribute('role', 'status');
 
@@ -264,10 +460,10 @@
           const selected = action.value;
           const freebieDays = ['grant_trial', 'grant_paid'].includes(selected) ? Number(days.value) : 0;
           const confirmMessages = {
-            reset_trial: `Reset ${store.store_name}'s subscription so they can claim a fresh 7-day free trial again?`,
-            grant_trial: `Grant ${freebieDays} freebie trial day(s) to ${store.store_name}?`,
-            grant_paid: `Extend ${store.store_name}'s active subscription by ${freebieDays} freebie day(s)?`,
-            expire_now: `End ${store.store_name}'s active trial/subscription immediately?`
+            reset_trial: `Reset ${store.store_name}'s subscription so they can claim a fresh 7-day free trial again? They will receive a notification.`,
+            grant_trial: `Grant ${freebieDays} freebie trial day(s) to ${store.store_name} and send a notification?`,
+            grant_paid: `Extend ${store.store_name}'s active subscription by ${freebieDays} freebie day(s) and send a notification?`,
+            expire_now: `End ${store.store_name}'s active trial/subscription immediately and notify them?`
           };
           if (!window.confirm(confirmMessages[selected])) return;
 
@@ -275,10 +471,11 @@
             await rpc(db, 'papalita_billing_admin_adjust', {
               p_store: store.store_id,
               p_action: selected,
-              p_days: freebieDays
+              p_days: freebieDays,
+              p_note: customNote.value.trim()
             });
             if (target.isConnected) {
-              toast('Store subscription updated.');
+              toast('Store subscription updated & notification sent.');
               await refresh();
             }
           });
@@ -340,19 +537,32 @@
 
   function reminderInbox(db, storeId, badge) {
     let cached = null;
+    let notices = [];
     let checkedAt = 0;
     let pending;
     let readExpiry;
 
     function showBadge() {
       const element = badge();
-      if (element) element.hidden = !cached?.unread || cached.expires_at === readExpiry;
+      const hasRenewal = Boolean(cached?.unread && cached.expires_at !== readExpiry);
+      const hasNotice = notices.length > 0;
+      if (element) element.hidden = !(hasRenewal || hasNotice);
     }
 
     function load(force = false) {
       if (!pending && (force || Date.now() - checkedAt >= 5 * 60 * 1000)) {
-        pending = rpc(db, 'papalita_billing_renewal_reminder', { p_store: storeId })
-          .then(data => { cached = data; })
+        pending = Promise.all([
+          rpc(db, 'papalita_billing_renewal_reminder', { p_store: storeId }),
+          rpc(db, 'papalita_billing_get_notices', { p_store: storeId }).catch(() => [])
+        ])
+          .then(([reminderData, noticeData]) => {
+            cached = reminderData;
+            notices = Array.isArray(noticeData) ? noticeData : [];
+            showNoticePopup(db, storeId, notices, readIds => {
+              notices = notices.filter(item => !readIds.includes(item.id));
+              showBadge();
+            });
+          })
           .finally(() => {
             checkedAt = Date.now();
             pending = null;
@@ -368,49 +578,72 @@
     }
 
     async function open(target, onRenew) {
-      target.textContent = 'Loading subscription reminder…';
+      target.textContent = 'Loading subscription notifications…';
       try {
         await load(true);
         if (!target.isConnected) return;
         target.replaceChildren();
+
         const reminder = cached;
-        if (!reminder) {
-          line(target, 'No subscription reminders.');
+        if (!reminder && !notices.length) {
+          line(target, 'No subscription reminders or notifications.');
           return;
         }
 
-        const expires = displayDate(reminder.expires_at);
-        const remaining = Date.parse(reminder.expires_at) - Date.parse(reminder.checked_at);
-        const days = Math.ceil(remaining / 86400000);
-        const detail = remaining <= 0
-          ? 'Your store subscription expired on ' + expires + '.'
-          : 'Your store subscription expires ' +
-            (days > 1 ? 'in ' + days + ' days, on ' : 'on ') + expires + '.';
-        const alert = card(target, 'Subscription renewal reminder', detail);
-        const actions = document.createElement('div');
-        actions.className = 'ps-toolbar';
-        alert.append(actions);
-        button(actions, 'View subscription').onclick = onRenew;
-        if (reminder.unread && readExpiry !== reminder.expires_at) {
-          const mark = button(actions, 'Mark as read');
-          const feedback = line(alert, '');
-          feedback.setAttribute('role', 'status');
-          mark.onclick = () => submit(mark, feedback, async () => {
-            await rpc(db, 'papalita_billing_read_renewal_reminder', {
-              p_store: storeId, p_expires_at: reminder.expires_at
+        for (const notice of notices) {
+          renderNoticeCard(
+            target,
+            db,
+            storeId,
+            notice,
+            readId => {
+              notices = notices.filter(item => item.id !== readId);
+              showBadge();
+              if (!target.children.length) {
+                line(target, 'No subscription reminders or notifications.');
+              }
+            },
+            onRenew
+          );
+        }
+
+        if (reminder) {
+          const expires = displayDate(reminder.expires_at);
+          const remaining = Date.parse(reminder.expires_at) - Date.parse(reminder.checked_at);
+          const days = Math.ceil(remaining / 86400000);
+          const detail = remaining <= 0
+            ? 'Your store subscription expired on ' + expires + '.'
+            : 'Your store subscription expires ' +
+              (days > 1 ? 'in ' + days + ' days, on ' : 'on ') + expires + '.';
+          const alert = card(target, 'Subscription renewal reminder', detail);
+          const actions = document.createElement('div');
+          actions.className = 'ps-toolbar';
+          alert.append(actions);
+          button(actions, 'View subscription').onclick = onRenew;
+          if (reminder.unread && readExpiry !== reminder.expires_at) {
+            const mark = button(actions, 'Mark as read');
+            const feedback = line(alert, '');
+            feedback.setAttribute('role', 'status');
+            mark.onclick = () => submit(mark, feedback, async () => {
+              await rpc(db, 'papalita_billing_read_renewal_reminder', {
+                p_store: storeId, p_expires_at: reminder.expires_at
+              });
+              readExpiry = reminder.expires_at;
+              showBadge();
+              mark.remove();
             });
-            readExpiry = reminder.expires_at;
-            showBadge();
-            mark.remove();
-          });
+          }
         }
       } catch (error) {
         if (!target.isConnected) return;
         target.replaceChildren();
-        line(target, error.message || 'Unable to load the reminder.');
+        line(target, error.message || 'Unable to load notifications.');
         button(target, 'Try again').onclick = () => open(target, onRenew);
       }
     }
+
+    // Check immediately when the merchant portal initializes the inbox
+    load()?.catch(() => {});
 
     return { updateBadge, open };
   }
