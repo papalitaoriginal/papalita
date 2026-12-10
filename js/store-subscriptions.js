@@ -9,6 +9,27 @@
   const displayDate = value => value ? calendar.format(new Date(value)) : '—';
   const paymentStatus = { pending: 'Pending review', confirmed: 'Confirmed', rejected: 'Needs correction' };
   const fallbackSeenIds = new Set();
+  const activeInboxes = new Map();
+  let activeMerchantView = null;
+
+  function playNoticeChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.36);
+    } catch (_) {}
+  }
 
   function getSeenNoticeIds(storeId) {
     const key = 'papalita_billing_seen_' + storeId;
@@ -277,7 +298,9 @@
           toast(notices[0].title);
         }
         for (const notice of notices) {
-          renderNoticeCard(target, db, storeId, notice);
+          renderNoticeCard(target, db, storeId, notice, () => {
+            activeInboxes.get(storeId)?.refreshNow?.();
+          });
         }
       }
 
@@ -353,6 +376,12 @@
         button(issue, 'Try again').onclick = refresh;
       }
     }
+
+    activeMerchantView = {
+      storeId,
+      refresh: () => { if (connected()) void refresh(); }
+    };
+
     void refresh();
   }
 
@@ -536,21 +565,31 @@
   }
 
   function reminderInbox(db, storeId, badge) {
+    if (activeInboxes.has(storeId)) {
+      const existing = activeInboxes.get(storeId);
+      existing.setBadge(badge);
+      existing.updateBadge();
+      return existing.api;
+    }
+
+    let badgeGetter = badge;
     let cached = null;
     let notices = [];
     let checkedAt = 0;
     let pending;
     let readExpiry;
+    const knownNoticeIds = new Set();
+    let initialized = false;
 
     function showBadge() {
-      const element = badge();
+      const element = typeof badgeGetter === 'function' ? badgeGetter() : null;
       const hasRenewal = Boolean(cached?.unread && cached.expires_at !== readExpiry);
       const hasNotice = notices.length > 0;
       if (element) element.hidden = !(hasRenewal || hasNotice);
     }
 
     function load(force = false) {
-      if (!pending && (force || Date.now() - checkedAt >= 5 * 60 * 1000)) {
+      if (!pending && (force || Date.now() - checkedAt >= 30 * 1000)) {
         pending = Promise.all([
           rpc(db, 'papalita_billing_renewal_reminder', { p_store: storeId }),
           rpc(db, 'papalita_billing_get_notices', { p_store: storeId }).catch(() => [])
@@ -558,9 +597,24 @@
           .then(([reminderData, noticeData]) => {
             cached = reminderData;
             notices = Array.isArray(noticeData) ? noticeData : [];
+
+            const hasBrandNew = notices.some(n => n?.id && !knownNoticeIds.has(n.id));
+            notices.forEach(n => { if (n?.id) knownNoticeIds.add(n.id); });
+
+            if (hasBrandNew && initialized) {
+              playNoticeChime();
+              if (activeMerchantView?.storeId === storeId) {
+                activeMerchantView.refresh();
+              }
+            }
+            initialized = true;
+
             showNoticePopup(db, storeId, notices, readIds => {
               notices = notices.filter(item => !readIds.includes(item.id));
               showBadge();
+              if (activeMerchantView?.storeId === storeId) {
+                activeMerchantView.refresh();
+              }
             });
           })
           .finally(() => {
@@ -576,6 +630,26 @@
       showBadge();
       load()?.catch(() => {});
     }
+
+    // Live Supabase Realtime listener para sa billing notices ug subscription updates
+    if (db?.channel && storeId) {
+      const channelName = 'ps-store-notices-' + storeId;
+      db.getChannels?.().forEach(ch => {
+        if (ch.topic === 'realtime:' + channelName) db.removeChannel(ch);
+      });
+      db.channel(channelName)
+        .on('postgres_changes', { event: '*', schema: 'public', filter: `store_id=eq.${storeId}` }, () => {
+          load(true)?.catch(() => {});
+        })
+        .subscribe();
+    }
+
+    // Instant check inig balik sa merchant sa browser tab
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        load(true)?.catch(() => {});
+      }
+    });
 
     async function open(target, onRenew) {
       target.textContent = 'Loading subscription notifications…';
@@ -642,10 +716,17 @@
       }
     }
 
-    // Check immediately when the merchant portal initializes the inbox
-    load()?.catch(() => {});
+    const api = { updateBadge, open };
+    activeInboxes.set(storeId, {
+      api,
+      setBadge: nextBadge => { badgeGetter = nextBadge; },
+      refreshNow: () => { load(true)?.catch(() => {}); }
+    });
 
-    return { updateBadge, open };
+    // Check immediately when the merchant portal initializes the inbox
+    load(true)?.catch(() => {});
+
+    return api;
   }
 
   window.PapalitaStoreSubscriptions = { merchant, admin, reminderInbox };
