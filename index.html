@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg2">
+<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg3">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -2378,10 +2378,12 @@ main {
 
 <script src="./js/notifications.js?v=20261107-customer-v5" defer></script>
 
-<!-- PAPALITA 12% OWNER PLATFORM FEE -->
+<!-- PAPALITA 12% SERVICE FEE (For better delivery services) -->
 <script id="papalita-owner-fee">
 (() => {
-  const PAPALITA_FEE_RATE = 0.12; // 12% para sa Papalita owner
+  const PAPALITA_FEE_RATE = 0.12;
+  const FEE_TITLE = 'Papalita Service Fee (12%)';
+  const FEE_SUBTITLE = 'For better delivery services';
 
   const parsePeso = (txt) => {
     if (!txt) return 0;
@@ -2399,16 +2401,9 @@ main {
   function updatePbarTotal(formattedTotal) {
     const pbar = document.querySelector('.pbar');
     if (!pbar) return;
-
-    // Check child nodes (both text nodes and inline elements) for peso amount
     for (let i = pbar.childNodes.length - 1; i >= 0; i--) {
       const node = pbar.childNodes[i];
-      if (node.nodeType === Node.TEXT_NODE && node.textContent.includes('₱')) {
-        const updated = node.textContent.replace(/₱[\d,]+(?:\.\d+)?/, formattedTotal);
-        if (node.textContent !== updated) node.textContent = updated;
-        return;
-      }
-      if (node.nodeType === Node.ELEMENT_NODE && node.textContent.includes('₱')) {
+      if ((node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE) && node.textContent.includes('₱')) {
         const updated = node.textContent.replace(/₱[\d,]+(?:\.\d+)?/, formattedTotal);
         if (node.textContent !== updated) node.textContent = updated;
         return;
@@ -2417,7 +2412,61 @@ main {
   }
 
   function syncCheckoutFee() {
-    // 1. Order Review / Checkout Summary (.sum)
+    // 1. New Checkout Summary (.ck-sum) + Sticky Dock (.ck-dock-total)
+    document.querySelectorAll('.ck-sum').forEach((sumEl) => {
+      const rows = Array.from(sumEl.querySelectorAll(':scope > .ck-sum-r:not(.ck-sum-tot):not([data-pp-fee-row])'));
+      const totRow = sumEl.querySelector(':scope > .ck-sum-r.ck-sum-tot');
+      if (!rows.length || !totRow) return;
+
+      let subtotal = 0;
+      let otherCharges = 0;
+      let feeUnknown = false;
+
+      rows.forEach((r, idx) => {
+        const label = (r.firstElementChild?.textContent || '').toLowerCase();
+        const valText = r.lastElementChild?.textContent || '';
+        if (idx > 0 && /tbd|pending|quote|unavailable/i.test(valText)) {
+          feeUnknown = true;
+          return;
+        }
+        let val = parsePeso(valText);
+        if (valText.includes('−') || valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
+          val = -Math.abs(val);
+        }
+        if (idx === 0 || label.includes('subtotal')) subtotal = val;
+        else otherCharges += val;
+      });
+
+      const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
+      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges) * 100) / 100);
+
+      let feeRow = sumEl.querySelector(':scope > [data-pp-fee-row]');
+      if (!feeRow) {
+        feeRow = document.createElement('div');
+        feeRow.className = 'ck-sum-r';
+        feeRow.setAttribute('data-pp-fee-row', '1');
+        feeRow.innerHTML = `<span class="pp-fee-label"><span>${FEE_TITLE}</span><small class="pp-fee-sub">${FEE_SUBTITLE}</small></span><span></span>`;
+        const divider = sumEl.querySelector(':scope > .ck-divider');
+        sumEl.insertBefore(feeRow, divider || totRow);
+      }
+      const nextFeeText = formatPeso(fee);
+      if (feeRow.lastElementChild.textContent !== nextFeeText) {
+        feeRow.lastElementChild.textContent = nextFeeText;
+      }
+
+      if (!feeUnknown) {
+        const nextTotText = formatPeso(newTotal);
+        if (totRow.lastElementChild && totRow.lastElementChild.textContent !== nextTotText) {
+          totRow.lastElementChild.textContent = nextTotText;
+        }
+        const dockTotal = document.querySelector('.ck-dock-total b');
+        if (dockTotal && dockTotal.textContent !== nextTotText) {
+          dockTotal.textContent = nextTotText;
+        }
+      }
+    });
+
+    // 2. Legacy Summary (.sum)
     document.querySelectorAll('.sum').forEach((sumEl) => {
       const rows = Array.from(sumEl.querySelectorAll(':scope > div.r:not(.tot):not([data-pp-fee-row])'));
       const totRow = sumEl.querySelector(':scope > div.r.tot');
@@ -2430,14 +2479,11 @@ main {
         const label = (r.firstElementChild?.textContent || '').toLowerCase();
         const valText = r.lastElementChild?.textContent || '';
         let val = parsePeso(valText);
-        if (valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
+        if (valText.includes('−') || valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
           val = -Math.abs(val);
         }
-        if (idx === 0 || label.includes('subtotal') || label.includes('item')) {
-          subtotal = val;
-        } else {
-          otherCharges += val;
-        }
+        if (idx === 0 || label.includes('subtotal') || label.includes('item')) subtotal = val;
+        else otherCharges += val;
       });
 
       const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
@@ -2448,7 +2494,7 @@ main {
         feeRow = document.createElement('div');
         feeRow.className = 'r';
         feeRow.setAttribute('data-pp-fee-row', '1');
-        feeRow.innerHTML = '<span>Papalita Fee (12%)</span><span></span>';
+        feeRow.innerHTML = `<span class="pp-fee-label"><span>${FEE_TITLE}</span><small class="pp-fee-sub">${FEE_SUBTITLE}</small></span><span></span>`;
         sumEl.insertBefore(feeRow, totRow);
       }
       const nextFeeText = formatPeso(fee);
@@ -2464,7 +2510,7 @@ main {
       updatePbarTotal(nextTotText);
     });
 
-    // 2. Digital Receipt (.pp-receipt-totals)
+    // 3. Digital Receipt (.pp-receipt-totals)
     document.querySelectorAll('.pp-receipt-totals').forEach((recEl) => {
       const rows = Array.from(recEl.querySelectorAll(':scope > div:not(.pp-receipt-total):not([data-pp-fee-row])'));
       const totRow = recEl.querySelector(':scope > div.pp-receipt-total');
@@ -2477,14 +2523,11 @@ main {
         const label = (r.querySelector('dt')?.textContent || '').toLowerCase();
         const valText = r.querySelector('dd')?.textContent || '';
         let val = parsePeso(valText);
-        if (valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
+        if (valText.includes('−') || valText.includes('-') || label.includes('discount') || label.includes('voucher')) {
           val = -Math.abs(val);
         }
-        if (idx === 0 || label.includes('subtotal') || label.includes('item')) {
-          subtotal = val;
-        } else {
-          otherCharges += val;
-        }
+        if (idx === 0 || label.includes('subtotal') || label.includes('item')) subtotal = val;
+        else otherCharges += val;
       });
 
       const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
@@ -2494,7 +2537,7 @@ main {
       if (!feeRow) {
         feeRow = document.createElement('div');
         feeRow.setAttribute('data-pp-fee-row', '1');
-        feeRow.innerHTML = '<dt>Papalita Fee (12%)</dt><dd></dd>';
+        feeRow.innerHTML = `<dt>${FEE_TITLE}<br><small class="pp-fee-sub">${FEE_SUBTITLE}</small></dt><dd></dd>`;
         recEl.insertBefore(feeRow, totRow);
       }
       const nextFeeText = formatPeso(fee);
@@ -2510,7 +2553,7 @@ main {
     });
   }
 
-  // 3. Iapil ang 12% fee sa Supabase order insert payload
+  // 4. Iapil ang 12% service fee sa Supabase order insert payload
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input?.url || '';
@@ -2538,7 +2581,6 @@ main {
         const withFee = Array.isArray(parsed) ? parsed.map(applyFee) : applyFee(parsed);
         const res = await origFetch(input, { ...init, body: JSON.stringify(withFee) });
 
-        // Fallback kung wala pa na-add ang platform_fee column sa Supabase table
         if (!res.ok && res.status === 400) {
           const errText = await res.clone().text();
           if (errText.includes('platform_fee')) {
@@ -2548,9 +2590,7 @@ main {
           }
         }
         return res;
-      } catch (_) {
-        // Continue normal request if body is not JSON
-      }
+      } catch (_) {}
     }
     return origFetch(input, init);
   };
@@ -2560,6 +2600,166 @@ main {
     syncCheckoutFee();
     observer.observe(document.body, { childList: true, subtree: true });
   });
+})();
+</script>
+
+<!-- PAPALITA 5 DELIVERY ENHANCEMENTS (Open now, ETA preview, Quick notes, Deals bar, GCash/Maya preference) -->
+<script id="papalita-delivery-enhancements">
+(() => {
+  let openOnly = false;
+  let payPref = 'cod';
+
+  const getEtaLabel = () => {
+    const locTxt = (document.querySelector('.pp-home-header .locv')?.textContent || document.querySelector('.locpill')?.textContent || '').toLowerCase();
+    if (locTxt.includes('poblacion')) return 'Est. 15–25 min in Poblacion';
+    if (locTxt.includes('alegria')) return 'Est. 20–35 min in Alegria';
+    return 'Est. 20–35 min · Fee at checkout';
+  };
+
+  const appendNote = (textarea, text) => {
+    if (!textarea) return;
+    const cur = textarea.value.trim();
+    if (cur.toLowerCase().includes(text.toLowerCase())) return;
+    textarea.value = cur ? `${cur}, ${text}` : text;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    textarea.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  const applyOpenFilter = () => {
+    document.querySelectorAll('#cur.store-swipe > .card.big').forEach((card) => {
+      const txt = (card.textContent || '').toLowerCase();
+      const closed = /not open|closed|emergency closure|power interruption/.test(txt);
+      card.classList.toggle('pp-hidden-closed', openOnly && closed);
+    });
+  };
+
+  const enhanceHome = () => {
+    const cats = document.querySelector('.pp-categories');
+    if (cats && !cats.querySelector('.pp-open-toggle')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chipc pp-open-toggle' + (openOnly ? ' is-active' : '');
+      btn.textContent = 'Open now';
+      btn.setAttribute('aria-pressed', String(openOnly));
+      btn.addEventListener('click', () => {
+        openOnly = !openOnly;
+        btn.classList.toggle('is-active', openOnly);
+        btn.setAttribute('aria-pressed', String(openOnly));
+        applyOpenFilter();
+      });
+      cats.insertBefore(btn, cats.firstChild);
+
+      const againBtn = document.createElement('a');
+      againBtn.className = 'chipc';
+      againBtn.href = '#/orders';
+      againBtn.textContent = 'Order again';
+      cats.appendChild(againBtn);
+    }
+    applyOpenFilter();
+
+    // Deals & Vouchers shortcut bar
+    const home = document.querySelector('.pp-customer-home');
+    const sec = home?.querySelector('.sec');
+    if (home && sec && !home.querySelector('.pp-deals-bar')) {
+      const bar = document.createElement('a');
+      bar.href = '#/promos';
+      bar.className = 'pp-deals-bar';
+      bar.innerHTML = '<div><b>Deals & vouchers</b><small>Check active Papalita discounts before you order</small></div><span class="pp-deals-cta">View</span>';
+      sec.parentNode.insertBefore(bar, sec);
+    }
+
+    // Store card ETA line based on selected Alegria barangay
+    const eta = getEtaLabel();
+    document.querySelectorAll('#cur.store-swipe > .card.big .bd').forEach((bd) => {
+      let line = bd.querySelector('.pp-store-eta');
+      if (!line) {
+        line = document.createElement('small');
+        line.className = 'pp-store-eta';
+        bd.appendChild(line);
+      }
+      if (line.textContent !== eta) line.textContent = eta;
+    });
+  };
+
+  const enhanceNotesAndPay = () => {
+    // 1. Item note quick chips
+    const itemNote = document.querySelector('.sheet textarea#note');
+    if (itemNote && !itemNote.parentElement.querySelector('.pp-quick-notes')) {
+      const row = document.createElement('div');
+      row.className = 'pp-quick-notes';
+      ['No spicy', 'Extra rice', 'Less ice', 'No onions', 'Separate sauce'].forEach((label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pp-note-chip';
+        b.textContent = label;
+        b.addEventListener('click', () => appendNote(itemNote, label));
+        row.appendChild(b);
+      });
+      itemNote.parentElement.appendChild(row);
+    }
+
+    // 2. Delivery instructions quick chips
+    const delNote = document.querySelector('.ck-page textarea#di');
+    if (delNote && !delNote.parentElement.querySelector('.pp-quick-notes')) {
+      const row = document.createElement('div');
+      row.className = 'pp-quick-notes';
+      ['Blue gate', 'Call on arrival', 'Near chapel', 'Leave at lobby'].forEach((label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pp-note-chip';
+        b.textContent = label;
+        b.addEventListener('click', () => appendNote(delNote, label));
+        row.appendChild(b);
+      });
+      delNote.parentElement.appendChild(row);
+    }
+
+    // 3. Optional GCash / Maya preference card at Checkout
+    const payRow = document.querySelector('.ck-page .ck-pay-row');
+    if (payRow && !payRow.parentElement.querySelector('.pp-pay-pref')) {
+      const box = document.createElement('div');
+      box.className = 'pp-pay-pref';
+      box.innerHTML = `<span class="pp-pay-pref-title">Prefer digital payment?</span>
+        <div class="pp-pay-pref-row">
+          <button type="button" class="pp-pay-pref-btn ${payPref === 'cod' ? 'on' : ''}" data-pp-pay="cod">Cash on Delivery</button>
+          <button type="button" class="pp-pay-pref-btn ${payPref === 'gcash' ? 'on' : ''}" data-pp-pay="gcash">GCash</button>
+          <button type="button" class="pp-pay-pref-btn ${payPref === 'maya' ? 'on' : ''}" data-pp-pay="maya">Maya</button>
+        </div>
+        <small>Optional request noted for store confirmation (ideal for big or catering orders).</small>`;
+      box.querySelectorAll('[data-pp-pay]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          payPref = btn.dataset.ppPay;
+          box.querySelectorAll('[data-pp-pay]').forEach((b) => b.classList.toggle('on', b === btn));
+          const ta = document.querySelector('.ck-page textarea#di');
+          if (ta && (payPref === 'gcash' || payPref === 'maya')) {
+            const cleaned = ta.value.replace(/\s*\[Payment: (?:GCash|Maya)\]/gi, '').trim();
+            const tag = `[Payment: ${payPref === 'gcash' ? 'GCash' : 'Maya'}]`;
+            ta.value = cleaned ? `${cleaned} ${tag}` : tag;
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+          } else if (ta && payPref === 'cod') {
+            ta.value = ta.value.replace(/\s*\[Payment: (?:GCash|Maya)\]/gi, '').trim();
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        });
+      });
+      payRow.parentElement.appendChild(box);
+    }
+  };
+
+  let queued = false;
+  const run = () => {
+    queued = false;
+    enhanceHome();
+    enhanceNotesAndPay();
+  };
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(run);
+  };
+  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
 })();
 </script>
 <script>
