@@ -1346,7 +1346,7 @@ main {
 }
 
 .auth-top b {
-  color: #073F2C;
+  color: var(--ink, #073F2C);
 }
 
 .papalita-logo-motion {
@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg8">
+<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg9">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -3127,5 +3127,335 @@ main {
   else syncCheckoutMaps();
 })();
 </script>
+<script id="papalita-profile-ux">
+(() => {
+  const DELETED_KEY = 'papalita-deleted-notes-v1';
+
+  function loadDeleted() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(DELETED_KEY) || '[]');
+      return new Set(Array.isArray(raw) ? raw : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveDeleted(set) {
+    try {
+      localStorage.setItem(DELETED_KEY, JSON.stringify([...set].slice(-200)));
+    } catch {}
+  }
+
+  const deletedNotes = loadDeleted();
+
+  function getNotifKey(card) {
+    if (card.dataset.ppNotifKey) return card.dataset.ppNotifKey;
+    const explicit = card.dataset.id || card.dataset.noteId || card.dataset.notificationId || card.getAttribute('data-nid');
+    if (explicit) return 'id:' + explicit;
+    const raw = (card.textContent || '').replace(/\b(Delete|Mark read|Open order|Open)\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    return 'txt:' + raw;
+  }
+
+  let toastTimer = null;
+  function showUndoToast(label, onUndo) {
+    document.getElementById('pp-notif-toast')?.remove();
+    clearTimeout(toastTimer);
+    const el = document.createElement('div');
+    el.id = 'pp-notif-toast';
+    el.className = 'pp-notif-toast';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<span>${label}</span><button type="button">Undo</button>`;
+    el.querySelector('button').addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      el.remove();
+      onUndo();
+    });
+    document.body.appendChild(el);
+    toastTimer = setTimeout(() => el.remove(), 4200);
+  }
+
+  function updateDrawerUnreadCount() {
+    const panel = document.querySelector('.pn-panel');
+    if (!panel) return;
+    const unreadCount = panel.querySelectorAll('.pn-bubble.unread').length;
+    const metaSpan = panel.querySelector('.pn-toolbar > span');
+    if (metaSpan) {
+      metaSpan.textContent = unreadCount === 0
+        ? 'All caught up'
+        : unreadCount === 1
+          ? '1 unread update'
+          : `${unreadCount} unread updates`;
+    }
+    const markAllBtn = panel.querySelector('.pn-toolbar .pn-text-button');
+    if (markAllBtn && unreadCount === 0) markAllBtn.disabled = true;
+
+    const list = panel.querySelector('.pn-thread');
+    const remaining = list ? list.querySelectorAll('.pn-message').length : 0;
+    const hint = panel.querySelector('.pn-swipe-hint');
+    if (hint) hint.hidden = remaining === 0;
+    const msgs = panel.querySelector('.pn-messages');
+    if (msgs && remaining === 0 && !msgs.querySelector('.pn-empty')) {
+      const empty = document.createElement('div');
+      empty.className = 'pn-empty';
+      empty.innerHTML = '<b>No notifications</b><p>You cleared your updates. New order alerts will appear here.</p>';
+      msgs.appendChild(empty);
+    }
+  }
+
+  function deleteNotifCard(wrap, card, key) {
+    if (!wrap || wrap.classList.contains('is-deleting')) return;
+    deletedNotes.add(key);
+    saveDeleted(deletedNotes);
+    wrap.style.maxHeight = wrap.getBoundingClientRect().height + 'px';
+    wrap.offsetHeight;
+    wrap.classList.add('is-deleting');
+    const parent = wrap.parentNode;
+    const nextSibling = wrap.nextSibling;
+    setTimeout(() => {
+      wrap.remove();
+      updateDrawerUnreadCount();
+    }, 200);
+    showUndoToast('Notification deleted', () => {
+      deletedNotes.delete(key);
+      saveDeleted(deletedNotes);
+      wrap.classList.remove('is-deleting');
+      wrap.style.maxHeight = '';
+      card.style.transform = '';
+      if (parent && parent.isConnected) {
+        if (nextSibling && nextSibling.parentNode === parent) parent.insertBefore(wrap, nextSibling);
+        else parent.appendChild(wrap);
+        document.querySelector('.pn-messages .pn-empty')?.remove();
+        updateDrawerUnreadCount();
+      }
+    });
+  }
+
+  function attachSwipe(wrap, card, key) {
+    if (wrap.dataset.ppSwipeReady) return;
+    wrap.dataset.ppSwipeReady = '1';
+    let startX = 0;
+    let startY = 0;
+    let dx = 0;
+    let dragging = false;
+    let axis = null;
+
+    card.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, a')) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      dx = 0;
+      axis = null;
+      dragging = true;
+    }, { passive: true });
+
+    card.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const moveX = e.clientX - startX;
+      const moveY = e.clientY - startY;
+      if (!axis) {
+        if (Math.abs(moveX) < 8 && Math.abs(moveY) < 8) return;
+        axis = Math.abs(moveX) > Math.abs(moveY) ? 'x' : 'y';
+      }
+      if (axis !== 'x') { dragging = false; return; }
+      dx = Math.min(0, Math.max(-132, moveX));
+      wrap.classList.add('is-swiping');
+      card.style.transform = `translateX(${dx}px)`;
+    }, { passive: true });
+
+    function finish() {
+      if (!dragging) return;
+      dragging = false;
+      wrap.classList.remove('is-swiping');
+      if (dx <= -72) {
+        card.style.transform = 'translateX(-100%)';
+        deleteNotifCard(wrap, card, key);
+      } else {
+        card.style.transform = '';
+      }
+    }
+    card.addEventListener('pointerup', finish, { passive: true });
+    card.addEventListener('pointercancel', finish, { passive: true });
+  }
+
+  function enhanceDrawerNotifications() {
+    const msgs = document.querySelector('.pn-messages');
+    const thread = msgs?.querySelector('.pn-thread');
+    if (!msgs || !thread) return;
+
+    if (!msgs.querySelector('.pn-swipe-hint') && thread.querySelector('.pn-message')) {
+      const hint = document.createElement('p');
+      hint.className = 'pn-swipe-hint';
+      hint.textContent = 'Swipe left or tap Delete to remove';
+      msgs.insertBefore(hint, thread);
+    }
+
+    thread.querySelectorAll('.pn-message').forEach((card) => {
+      const key = getNotifKey(card);
+      card.dataset.ppNotifKey = key;
+      if (deletedNotes.has(key)) {
+        const existingWrap = card.closest('.pn-swipe-item');
+        (existingWrap || card).remove();
+        return;
+      }
+
+      let wrap = card.closest('.pn-swipe-item');
+      if (!wrap) {
+        wrap = document.createElement('li');
+        wrap.className = 'pn-swipe-item';
+        const bg = document.createElement('div');
+        bg.className = 'pn-swipe-bg';
+        bg.setAttribute('aria-hidden', 'true');
+        bg.textContent = 'Delete';
+        card.parentNode.insertBefore(wrap, card);
+        wrap.appendChild(bg);
+        wrap.appendChild(card);
+      }
+
+      const content = card.querySelector('.pn-message-content') || card;
+      let actions = content.querySelector('.pn-message-actions');
+      if (!actions) {
+        actions = document.createElement('div');
+        actions.className = 'pn-message-actions';
+        content.appendChild(actions);
+      }
+      if (!actions.querySelector('.pn-del-btn')) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'pn-del-btn';
+        del.setAttribute('aria-label', 'Delete notification');
+        del.textContent = 'Delete';
+        del.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          deleteNotifCard(wrap, card, key);
+        });
+        actions.appendChild(del);
+      }
+
+      attachSwipe(wrap, card, key);
+    });
+    updateDrawerUnreadCount();
+  }
+
+  function enhancePageNotifications() {
+    document.querySelectorAll('main#view button.panel.row[data-a="nopen"]').forEach((card) => {
+      const key = getNotifKey(card);
+      card.dataset.ppNotifKey = key;
+      if (deletedNotes.has(key)) {
+        const existingWrap = card.closest('.pn-swipe-item');
+        (existingWrap || card).remove();
+        return;
+      }
+
+      let wrap = card.closest('.pn-swipe-item');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'pn-swipe-item';
+        wrap.style.marginBottom = '10px';
+        const bg = document.createElement('div');
+        bg.className = 'pn-swipe-bg';
+        bg.setAttribute('aria-hidden', 'true');
+        bg.textContent = 'Delete';
+        card.parentNode.insertBefore(wrap, card);
+        wrap.appendChild(bg);
+        wrap.appendChild(card);
+      }
+      if (!card.querySelector('.pn-del-btn')) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'pn-del-btn pn-page-card-del';
+        del.setAttribute('aria-label', 'Delete notification');
+        del.textContent = 'Delete';
+        del.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          deleteNotifCard(wrap, card, key);
+        });
+        card.appendChild(del);
+      }
+      attachSwipe(wrap, card, key);
+    });
+  }
+
+  function exitChangePassword() {
+    const target = `${window.location.pathname}${window.location.search}#/profile`;
+    window.location.replace(target);
+    window.location.reload();
+  }
+
+  function enhanceChangePassword() {
+    const form = document.getElementById('rp');
+    if (!form) return;
+    const section = form.closest('.view.auth') || form.parentElement;
+    if (section && !section.querySelector('.pp-pw-topbar')) {
+      const top = document.createElement('div');
+      top.className = 'pp-pw-topbar';
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'pp-pw-back-btn';
+      backBtn.textContent = 'Back';
+      backBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        exitChangePassword();
+      });
+      top.appendChild(backBtn);
+      section.insertBefore(top, section.firstChild);
+    }
+    if (!form.querySelector('.pp-pw-cancel-btn')) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'pp-pw-cancel-btn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        exitChangePassword();
+      });
+      form.appendChild(cancelBtn);
+    }
+  }
+
+  function enhanceProfileRows() {
+    document.querySelectorAll('main#view div.li').forEach((row) => {
+      if (row.dataset.ppOrderUpdates === '1') return;
+      const title = row.querySelector('b')?.textContent?.trim() || '';
+      if (title === 'Order updates') {
+        row.dataset.ppOrderUpdates = '1';
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        row.setAttribute('aria-label', 'Open My orders for order updates');
+        const openOrders = () => { window.location.hash = '#/orders'; };
+        row.addEventListener('click', openOrders);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openOrders();
+          }
+        });
+      }
+    });
+  }
+
+  function syncAll() {
+    enhanceChangePassword();
+    enhanceProfileRows();
+    enhanceDrawerNotifications();
+    enhancePageNotifications();
+  }
+
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      syncAll();
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAll);
+  else syncAll();
+})();
+</script>
 </body>
  </html>
+
