@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg6">
+<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg8">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -2103,7 +2103,7 @@ main {
 <script src="js/supabase.js?v=20261112-store-availability"></script>
 <script src="js/customer-data.js?v=20261107-customer-v5"></script>
 <script src="js/order-status.js?v=20261107-customer-v5"></script>
-<script src="js/live-delivery-map.js?v=20261228-maplibre2"></script>
+<script src="js/live-delivery-map.js?v=20261228-maplibre3"></script>
 
 <script>
 (function () {
@@ -2971,46 +2971,145 @@ main {
     openConfirmSheet(btn);
   }, true);
 
+  const EXPAND_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+  let lastDeliveryKey = '';
+  let lastPickupKey = '';
+  let savedDropPin = null; // { lat, lng, brgy }
+
+  function savePinToNote(lat, lng) {
+    const di = document.getElementById('di');
+    if (!di) return;
+    const tag = `[Pinned: ${lat.toFixed(5)}, ${lng.toFixed(5)}]`;
+    const cleaned = di.value.replace(/\s*\[Pinned:\s*[-0-9.,\s]+\]/gi, '').trim();
+    di.value = cleaned ? `${cleaned} ${tag}` : tag;
+    di.dispatchEvent(new Event('input', { bubbles: true }));
+    di.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function readSavedPinFromNote() {
+    const val = document.getElementById('di')?.value || '';
+    const m = val.match(/\[Pinned:\s*([-0-9.]+)\s*,\s*([-0-9.]+)\]/i);
+    if (!m) return null;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  }
+
+  function detectDeliveryBarangay() {
+    const addrText = document.querySelector('.ck-addr-text')?.textContent || '';
+    const headerLoc = document.querySelector('.pp-home-loc, .locpill, [data-a="loc"]')?.textContent || '';
+    return addrText.trim() || headerLoc.trim() || 'Poblacion, Alegria';
+  }
+
   // Embed MapLibre GL JS vector map into "Where should we deliver?" (#ck-minimap) & Self pick-up store card
   function syncCheckoutMaps() {
     const api = window.PapalitaLiveMap;
     if (!api || typeof api.mountMiniMap !== 'function') return;
 
     const deliveryHost = document.getElementById('ck-minimap');
-    if (deliveryHost && !deliveryHost.dataset.ppMiniReady) {
-      deliveryHost.dataset.ppMiniReady = '1';
-      if (activeDeliveryMini) activeDeliveryMini.destroy();
-      activeDeliveryMini = api.mountMiniMap(deliveryHost, {
-        mode: 'delivery',
-        lat: DEFAULT_STORE_PT.lat,
-        lng: DEFAULT_STORE_PT.lng,
-        zoom: 15,
-        interactive: false
-      });
+    const deliveryWrap = deliveryHost?.closest('.ck-minimap-wrap');
+    if (deliveryHost && deliveryWrap) {
+      const brgyText = detectDeliveryBarangay();
+      const brgy = api.findBarangayCoords ? api.findBarangayCoords(brgyText) : null;
+      const notedPin = readSavedPinFromNote();
+      const activePt = (savedDropPin && (!brgy || savedDropPin.brgy === brgy.name))
+        ? savedDropPin
+        : notedPin
+          ? { lat: notedPin.lat, lng: notedPin.lng, brgy: brgy?.name || '' }
+          : brgy
+            ? { lat: brgy.lat, lng: brgy.lng, brgy: brgy.name }
+            : DEFAULT_STORE_PT;
+      const nextKey = `${activePt.lat.toFixed(5)},${activePt.lng.toFixed(5)},${brgy?.name || ''}`;
+
+      if (!deliveryHost.dataset.ppMiniReady || lastDeliveryKey !== nextKey) {
+        deliveryHost.dataset.ppMiniReady = '1';
+        lastDeliveryKey = nextKey;
+        if (activeDeliveryMini) activeDeliveryMini.destroy();
+        activeDeliveryMini = api.mountMiniMap(deliveryHost, {
+          mode: 'delivery',
+          lat: activePt.lat,
+          lng: activePt.lng,
+          barangay: brgyText,
+          zoom: 15,
+          interactive: false
+        });
+      }
+
+      if (!deliveryWrap.querySelector('.pp-map-expand-btn')) {
+        const expBtn = document.createElement('button');
+        expBtn.type = 'button';
+        expBtn.className = 'pp-map-expand-btn';
+        expBtn.innerHTML = `${EXPAND_SVG}<span>Expand map</span>`;
+        expBtn.addEventListener('click', async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const currentText = detectDeliveryBarangay();
+          const match = api.findBarangayCoords ? api.findBarangayCoords(currentText) : null;
+          const startLngLat = (savedDropPin && (!match || savedDropPin.brgy === match.name))
+            ? [savedDropPin.lng, savedDropPin.lat]
+            : match
+              ? [match.lng, match.lat]
+              : [DEFAULT_STORE_PT.lng, DEFAULT_STORE_PT.lat];
+          const picked = await api.pickPin(startLngLat, { barangay: currentText });
+          if (Array.isArray(picked) && picked.length === 2) {
+            savedDropPin = { lng: picked[0], lat: picked[1], brgy: match?.name || '' };
+            savePinToNote(savedDropPin.lat, savedDropPin.lng);
+            if (activeDeliveryMini) activeDeliveryMini.setPoint(savedDropPin.lat, savedDropPin.lng);
+          }
+        });
+        deliveryWrap.appendChild(expBtn);
+      }
     } else if (!deliveryHost && activeDeliveryMini) {
       activeDeliveryMini.destroy();
       activeDeliveryMini = null;
+      lastDeliveryKey = '';
     }
 
     const pickupRow = document.querySelector('.ck-pickup-row');
     const pickupCard = pickupRow?.closest('.ck-card');
-    if (pickupCard && !pickupCard.querySelector('.pp-pickup-map-wrap')) {
+    if (pickupCard) {
       const storeName = pickupRow.querySelector('b')?.textContent?.trim() || 'Store location';
-      const wrap = document.createElement('div');
-      wrap.className = 'pp-pickup-map-wrap';
-      wrap.innerHTML = `<div class="pp-pickup-map"></div><span class="pp-embed-map-chip">Pick up pin · ${esc(storeName)}</span>`;
-      pickupCard.appendChild(wrap);
-      if (activePickupMini) activePickupMini.destroy();
-      activePickupMini = api.mountMiniMap(wrap.querySelector('.pp-pickup-map'), {
-        mode: 'pickup',
-        lat: DEFAULT_STORE_PT.lat,
-        lng: DEFAULT_STORE_PT.lng,
-        zoom: 16,
-        interactive: true
-      });
+      const storeAddr = pickupRow.querySelector('p')?.textContent?.trim() || '';
+      const storeBrgy = api.findBarangayCoords ? api.findBarangayCoords(storeAddr || storeName) : null;
+      const storePt = storeBrgy ? { lat: storeBrgy.lat, lng: storeBrgy.lng } : DEFAULT_STORE_PT;
+      const nextPickupKey = `${storeName}|${storePt.lat.toFixed(5)},${storePt.lng.toFixed(5)}`;
+
+      let wrap = pickupCard.querySelector('.pp-pickup-map-wrap');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'pp-pickup-map-wrap';
+        wrap.innerHTML = `<div class="pp-pickup-map"></div><span class="pp-embed-map-chip">Pick up pin · ${esc(storeName)}${storeBrgy ? ' (' + esc(storeBrgy.name) + ')' : ''}</span><button type="button" class="pp-map-expand-btn">${EXPAND_SVG}<span>Expand map</span></button>`;
+        pickupCard.appendChild(wrap);
+        wrap.querySelector('.pp-map-expand-btn').addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof api.openStoreView === 'function') {
+            api.openStoreView({
+              name: storeName,
+              address: storeAddr || `${storeBrgy ? storeBrgy.name + ', ' : ''}Alegria, Surigao del Norte`,
+              lat: storePt.lat,
+              lng: storePt.lng,
+              barangay: storeAddr || storeName
+            });
+          }
+        });
+      }
+      if (lastPickupKey !== nextPickupKey) {
+        lastPickupKey = nextPickupKey;
+        if (activePickupMini) activePickupMini.destroy();
+        activePickupMini = api.mountMiniMap(wrap.querySelector('.pp-pickup-map'), {
+          mode: 'pickup',
+          lat: storePt.lat,
+          lng: storePt.lng,
+          barangay: storeAddr || storeName,
+          zoom: 16,
+          interactive: false
+        });
+      }
     } else if (!pickupCard && activePickupMini) {
       activePickupMini.destroy();
       activePickupMini = null;
+      lastPickupKey = '';
     }
   }
 
