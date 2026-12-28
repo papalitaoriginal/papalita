@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261228-fp1">
+<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg2">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -2564,15 +2564,15 @@ main {
 </script>
 <script>
 (() => {
-  const key = 'papalita-theme';
+  const key = 'papalita-theme-v2';
   const saved = localStorage.getItem(key);
-  if (saved === 'light') document.documentElement.classList.remove('dark');
   if (saved === 'dark') document.documentElement.classList.add('dark');
+  else document.documentElement.classList.remove('dark');
 
   const syncMeta = () => {
     const isDark = document.documentElement.classList.contains('dark');
     const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.content = isDark ? '#0f1411' : '#087F32';
+    if (m) m.content = isDark ? '#08120c' : '#087F32';
     document.querySelectorAll('.pp-theme-toggle').forEach((btn) => {
       btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
       btn.setAttribute('aria-pressed', String(isDark));
