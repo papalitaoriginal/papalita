@@ -1207,10 +1207,13 @@ function confirmPlaceOrder(rows) {
     const d = document.createElement('dialog');
     d.className = 'ck-confirm';
     d.setAttribute('aria-labelledby', 'ck-confirm-title');
-    d.innerHTML = `<form method="dialog"><h2 id="ck-confirm-title">Place this order?</h2>
+    d.innerHTML = `<div><h2 id="ck-confirm-title">Place this order?</h2>
       <p>Please check the details before confirming.</p>
       <dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      <div class="ck-confirm-acts"><button value="no" autofocus>Cancel</button><button value="yes" class="ok">Confirm</button></div></form>`;
+      <div class="ck-confirm-acts"><button type="button" value="no" autofocus>Cancel</button><button type="button" value="yes" class="ok">Confirm</button></div><small>v4</small></div>`;
+    const tap = e => { const b = e.target.closest?.('button'); if (b && d.contains(b)) d.close(b.value); };
+    window.addEventListener('click', tap, true);
+    d.addEventListener('close', () => window.removeEventListener('click', tap, true), { once: true });
     const leave = () => d.close();
     window.addEventListener('hashchange', leave);
     d.addEventListener('close', () => { window.removeEventListener('hashchange', leave); d.remove(); resolve(d.returnValue === 'yes'); }, { once: true });
