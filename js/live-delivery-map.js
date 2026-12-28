@@ -19,13 +19,43 @@
   var STYLE_DARK = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
   var STYLE_DARK_FALLBACK = 'https://tiles.openfreemap.org/styles/fiord';
 
-  var DEFAULT_CENTER = [125.57647, 9.46501]; // Alegria, Surigao del Norte [lng, lat]
+  var DEFAULT_CENTER = [125.5744, 9.4671]; // Poblacion, Alegria, Surigao del Norte [lng, lat]
   var RIDER_PITCH = 46;
   var RIDER_BEARING = -14;
+
+  // Verified coordinates (PhilAtlas) for all 12 official barangays of Alegria, Surigao del Norte
+  var ALEGRIA_BARANGAYS = [
+    { name: 'Alipao', aliases: ['alipao'], lat: 9.4965, lng: 125.5807 },
+    { name: 'Anahaw', aliases: ['anahaw'], lat: 9.4708, lng: 125.5757 },
+    { name: 'Budlingin', aliases: ['budlingin'], lat: 9.4827, lng: 125.6139 },
+    { name: 'Camp Eduard', aliases: ['camp eduard', 'camp edward', 'geotina'], lat: 9.4548, lng: 125.6121 },
+    { name: 'Ferlda', aliases: ['ferlda'], lat: 9.4511, lng: 125.6525 },
+    { name: 'Gamuton', aliases: ['gamuton'], lat: 9.4630, lng: 125.5746 },
+    { name: 'Julio Ouano', aliases: ['julio ouano', 'don julio ouano'], lat: 9.4668, lng: 125.5785 },
+    { name: 'Ombong', aliases: ['ombong'], lat: 9.4600, lng: 125.5960 },
+    { name: 'Poblacion', aliases: ['poblacion', 'town proper'], lat: 9.4671, lng: 125.5744 },
+    { name: 'Pongtud', aliases: ['pongtud'], lat: 9.5246, lng: 125.5791 },
+    { name: 'San Juan', aliases: ['san juan'], lat: 9.5025, lng: 125.5786 },
+    { name: 'San Pedro', aliases: ['san pedro'], lat: 9.4798, lng: 125.5789 }
+  ];
+
+  function findBarangayCoords(text) {
+    var hay = String(text || '').toLowerCase();
+    if (!hay) return null;
+    for (var i = 0; i < ALEGRIA_BARANGAYS.length; i++) {
+      var b = ALEGRIA_BARANGAYS[i];
+      for (var j = 0; j < b.aliases.length; j++) {
+        if (hay.indexOf(b.aliases[j]) !== -1) return b;
+      }
+    }
+    return null;
+  }
 
   var SVG = {
     back: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
     center: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+    gps: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+    nav: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
     sun: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
     moon: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
     store: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/></svg>',
@@ -133,8 +163,10 @@
       '.papa-live-map-dialog.is-dark .papa-ml-step{background:rgba(255,255,255,0.16);}',
       '.papa-ml-step.on{background:#087f32;}',
       '.papa-live-map-dialog.is-dark .papa-ml-step.on{background:#22e56b;}',
-      '.papa-ml-btn{margin-top:12px;width:100%;min-height:46px;border-radius:9999px;border:0;background:linear-gradient(135deg,#087f32,#0ba342);color:#ffffff;font-size:14px;font-weight:800;box-shadow:0 10px 24px -10px rgba(8,127,50,0.6);cursor:pointer;}',
+      '.papa-ml-btn{margin-top:12px;width:100%;min-height:46px;border-radius:9999px;border:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;background:linear-gradient(135deg,#087f32,#0ba342);color:#ffffff;font-size:14px;font-weight:800;box-shadow:0 10px 24px -10px rgba(8,127,50,0.6);cursor:pointer;}',
       '.papa-live-map-dialog.is-dark .papa-ml-btn{background:linear-gradient(135deg,#22e56b,#14b854);color:#041a0c;}',
+      '.papa-ml-btn-ghost{margin-top:8px;width:100%;min-height:42px;border-radius:9999px;border:1px solid rgba(16,42,26,0.16);background:rgba(255,255,255,0.6);color:#0d2116;font-size:13px;font-weight:700;cursor:pointer;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-btn-ghost{border-color:rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#eef6f0;}',
       '.papa-ml-pin{position:relative;display:flex;align-items:center;justify-content:center;border-radius:9999px;border:3px solid #fff;box-shadow:0 10px 24px rgba(0,0,0,0.38);}',
       '.papa-ml-pulse{position:absolute;inset:-9px;border-radius:9999px;border:2px solid #087f32;background:rgba(8,127,50,0.2);animation:papaMlPulse 1.9s ease-out infinite;pointer-events:none;}',
       '.papa-live-map-dialog.is-dark .papa-ml-pulse{border-color:#22e56b;background:rgba(34,229,107,0.22);}',
@@ -461,7 +493,8 @@
     }
   }
 
-  function pickPin(start) {
+  function pickPin(start, opts) {
+    opts = opts || {};
     return new Promise(async function (resolve) {
       var settled = false;
       function done(val) {
@@ -471,6 +504,7 @@
         resolve(val);
       }
 
+      var brgyMatch = findBarangayCoords(opts.barangay || '');
       var dark = isAppDark();
       var is3D = false;
       var dialog = createDialog(dark);
@@ -484,20 +518,22 @@
       var top = document.createElement('div');
       top.className = 'papa-ml-top';
       top.innerHTML =
-        '<button type="button" class="papa-ml-fab" data-ml="cancel" aria-label="Cancel">' + SVG.back + '</button>' +
-        '<div class="papa-ml-pill">Move map to pin drop-off</div>' +
+        '<button type="button" class="papa-ml-fab" data-ml="cancel" aria-label="Close expanded map">' + SVG.back + '</button>' +
+        '<div class="papa-ml-pill">' + escapeHtml(brgyMatch ? 'Delivery pin · ' + brgyMatch.name : 'Move map to pin drop-off') + '</div>' +
         '<button type="button" class="papa-ml-fab" data-ml="theme" aria-label="Toggle map light or dark mode">' + (dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>') + '</button>';
       dialog.appendChild(top);
 
       var side = document.createElement('div');
       side.className = 'papa-ml-side is-picker';
-      side.innerHTML = '<button type="button" class="papa-ml-fab" data-ml="tilt" aria-label="Toggle 2D or 3D">2D</button>';
+      side.innerHTML =
+        '<button type="button" class="papa-ml-fab" data-ml="gps" title="Use my phone GPS" aria-label="Use my phone GPS">' + SVG.gps + '<span>GPS</span></button>' +
+        '<button type="button" class="papa-ml-fab" data-ml="tilt" aria-label="Toggle 2D or 3D">2D</button>';
       dialog.appendChild(side);
 
       var sheet = document.createElement('div');
       sheet.className = 'papa-ml-sheet';
       sheet.innerHTML =
-        '<div class="papa-ml-row"><div><b style="font-size:15px">Pin exact drop-off</b><p class="papa-ml-sub" data-ml="coords">Drag the vector map under the green pin.</p></div></div>' +
+        '<div class="papa-ml-row"><div><b style="font-size:15px">Pin exact drop-off location</b><p class="papa-ml-sub" data-ml="coords">Centered on ' + escapeHtml(brgyMatch ? brgyMatch.name + ', Alegria' : 'Alegria') + '. Drag map or tap GPS.</p></div></div>' +
         '<button type="button" class="papa-ml-btn" data-ml="confirm">Confirm this location</button>';
       dialog.appendChild(sheet);
 
@@ -513,7 +549,7 @@
       }
       if (activeDialog !== dialog) { done(null); return; }
 
-      var startPt = normalizeLngLat(start) || DEFAULT_CENTER;
+      var startPt = normalizeLngLat(start) || (brgyMatch ? [brgyMatch.lng, brgyMatch.lat] : DEFAULT_CENTER);
       var map = new maplibregl.Map({
         container: mapEl,
         style: getStyleUrl(dark),
@@ -527,7 +563,7 @@
       function updateCoordsText() {
         var c = map.getCenter();
         var el = sheet.querySelector('[data-ml="coords"]');
-        if (el) el.textContent = c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
+        if (el) el.textContent = c.lat.toFixed(5) + ', ' + c.lng.toFixed(5) + (brgyMatch ? ' · ' + brgyMatch.name : '');
       }
       map.on('move', updateCoordsText);
       map.on('load', updateCoordsText);
@@ -536,6 +572,26 @@
           styleFallbackUsed = true;
           map.setStyle(STYLE_DARK_FALLBACK);
         }
+      });
+
+      dialog.querySelector('[data-ml="gps"]').addEventListener('click', function () {
+        var el = sheet.querySelector('[data-ml="coords"]');
+        if (!navigator.geolocation) {
+          if (el) el.textContent = 'GPS is not supported on this device.';
+          return;
+        }
+        if (el) el.textContent = 'Finding your phone GPS…';
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            var lat = pos.coords.latitude;
+            var lng = pos.coords.longitude;
+            map.flyTo({ center: [lng, lat], zoom: 17, duration: 700 });
+          },
+          function () {
+            if (el) el.textContent = 'Could not access GPS. Drag the map manually to pin.';
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+        );
       });
 
       dialog.querySelector('[data-ml="theme"]').addEventListener('click', function (e) {
@@ -553,6 +609,105 @@
         var c = map.getCenter();
         done([Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))]);
       });
+    });
+  }
+
+  async function openStoreView(opts) {
+    opts = opts || {};
+    var brgyMatch = findBarangayCoords(opts.barangay || opts.address || '');
+    var pt = (validCoord(Number(opts.lat), Number(opts.lng)) ? [Number(opts.lng), Number(opts.lat)] : null) ||
+      (brgyMatch ? [brgyMatch.lng, brgyMatch.lat] : DEFAULT_CENTER);
+    var storeName = opts.name || 'Store location';
+    var storeAddr = opts.address || (brgyMatch ? brgyMatch.name + ', Alegria, Surigao del Norte' : 'Alegria, Surigao del Norte');
+    var gmapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + pt[1].toFixed(6) + ',' + pt[0].toFixed(6);
+
+    var dark = isAppDark();
+    var is3D = true;
+    var dialog = createDialog(dark);
+    var mapEl = dialog.querySelector('.papa-ml-map');
+
+    var top = document.createElement('div');
+    top.className = 'papa-ml-top';
+    top.innerHTML =
+      '<button type="button" class="papa-ml-fab" data-ml="close" aria-label="Close store map">' + SVG.back + '</button>' +
+      '<div class="papa-ml-pill">' + escapeHtml(storeName) + '</div>' +
+      '<button type="button" class="papa-ml-fab" data-ml="theme" aria-label="Toggle map light or dark mode">' + (dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>') + '</button>';
+    dialog.appendChild(top);
+
+    var side = document.createElement('div');
+    side.className = 'papa-ml-side';
+    side.innerHTML =
+      '<button type="button" class="papa-ml-fab" data-ml="tilt" aria-label="Toggle 2D or 3D">3D</button>' +
+      '<button type="button" class="papa-ml-fab" data-ml="center" aria-label="Recenter on store">' + SVG.center + '</button>';
+    dialog.appendChild(side);
+
+    var sheet = document.createElement('div');
+    sheet.className = 'papa-ml-sheet';
+    sheet.innerHTML =
+      '<div class="papa-ml-row"><div><span class="papa-ml-badge"><span class="papa-ml-dot"></span><span>Pick-up location</span></span>' +
+      '<h2 class="papa-ml-title">' + escapeHtml(storeName) + '</h2>' +
+      '<p class="papa-ml-sub">' + escapeHtml(storeAddr) + '</p>' +
+      '<p class="papa-ml-sub" style="margin-top:4px;font-variant-numeric:tabular-nums;">' + pt[1].toFixed(5) + ', ' + pt[0].toFixed(5) + '</p></div></div>' +
+      '<a class="papa-ml-btn" href="' + gmapsUrl + '" target="_blank" rel="noopener noreferrer">' + SVG.nav + '<span>Get directions (Google Maps)</span></a>' +
+      '<button type="button" class="papa-ml-btn-ghost" data-ml="closeBtn">Done viewing</button>';
+    dialog.appendChild(sheet);
+
+    dialog.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+    dialog.querySelector('[data-ml="close"]').addEventListener('click', close);
+    dialog.querySelector('[data-ml="closeBtn"]').addEventListener('click', close);
+
+    var maplibregl;
+    try {
+      maplibregl = await loadMapLibre();
+    } catch (err) {
+      return;
+    }
+    if (activeDialog !== dialog) return;
+
+    var map = new maplibregl.Map({
+      container: mapEl,
+      style: getStyleUrl(dark),
+      center: pt,
+      zoom: 16.4,
+      pitch: 42,
+      bearing: -12,
+      attributionControl: true
+    });
+    activeMap = map;
+    var marker = null;
+
+    function addStorePin() {
+      if (marker) { marker.remove(); marker = null; }
+      var accent = dark ? '#22e56b' : '#087f32';
+      var ink = dark ? '#041a0c' : '#ffffff';
+      var border = dark ? '#08140d' : '#ffffff';
+      marker = new maplibregl.Marker({ element: makePin(accent, ink, border, SVG.store, 38, true) })
+        .setLngLat(pt)
+        .addTo(map);
+    }
+
+    map.on('load', addStorePin);
+    map.on('style.load', addStorePin);
+    map.on('error', function () {
+      if (dark && !styleFallbackUsed) {
+        styleFallbackUsed = true;
+        map.setStyle(STYLE_DARK_FALLBACK);
+      }
+    });
+
+    dialog.querySelector('[data-ml="theme"]').addEventListener('click', function (e) {
+      dark = !dark;
+      dialog.classList.toggle('is-dark', dark);
+      e.currentTarget.innerHTML = dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>';
+      map.setStyle(getStyleUrl(dark));
+    });
+    dialog.querySelector('[data-ml="tilt"]').addEventListener('click', function (e) {
+      is3D = !is3D;
+      e.currentTarget.textContent = is3D ? '3D' : '2D';
+      map.easeTo({ pitch: is3D ? 42 : 0, bearing: is3D ? -12 : 0, duration: 500 });
+    });
+    dialog.querySelector('[data-ml="center"]').addEventListener('click', function () {
+      map.flyTo({ center: pt, zoom: 16.4, pitch: is3D ? 42 : 0, bearing: is3D ? -12 : 0, duration: 550 });
     });
   }
 
@@ -579,8 +734,10 @@
     if (!hostEl) return null;
     opts = opts || {};
     var mode = opts.mode === 'pickup' ? 'pickup' : 'delivery';
+    var brgyFallback = findBarangayCoords(opts.barangay || '');
     var pt = normalizeLngLat(opts.center) ||
       (validCoord(Number(opts.lat), Number(opts.lng)) ? [Number(opts.lng), Number(opts.lat)] : null) ||
+      (brgyFallback ? [brgyFallback.lng, brgyFallback.lat] : null) ||
       DEFAULT_CENTER;
     var zoom = Number(opts.zoom) || (mode === 'pickup' ? 16 : 15);
     var interactive = Boolean(opts.interactive);
@@ -656,7 +813,10 @@
     open: open,
     close: close,
     pickPin: pickPin,
+    openStoreView: openStoreView,
     staticUrl: staticUrl,
-    mountMiniMap: mountMiniMap
+    mountMiniMap: mountMiniMap,
+    barangays: ALEGRIA_BARANGAYS,
+    findBarangayCoords: findBarangayCoords
   };
 })();
