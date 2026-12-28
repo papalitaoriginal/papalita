@@ -310,10 +310,13 @@ function render() {
   if(!S.user.in || AU.view==='reset') window.PapalitaLiveMap?.close();
   const [path, qs] = (location.hash.slice(1) || '/').split('?'), params = new URLSearchParams(qs || '');
   const main = $('#view');
-  if (!S.user.in || AU.view==='reset') { document.body.classList.add('authing'); main.innerHTML = authLayout(); window.PapalitaMotion?.refresh(main); afterAuth(); window.scrollTo(0, 0); updateChrome(); return; }
+  if (!S.user.in || AU.view==='reset') { destroyCkMiniMap(); document.body.classList.remove('pp-in-checkout'); document.body.classList.add('authing'); main.innerHTML = authLayout(); window.PapalitaMotion?.refresh(main); afterAuth(); window.scrollTo(0, 0); updateChrome(); return; }
   document.body.classList.remove('authing');
   let m, fn; for (const [re, f] of ROUTES) if ((m = path.match(re))) { fn = f; break; }
   if (!fn) { fn = 'notFound'; m = []; }
+  const inCk = fn === 'cartView' && S.cart.lines.length > 0 && !pendingCheckout(S.user.id);
+  document.body.classList.toggle('pp-in-checkout', inCk);
+  if (!inCk) destroyCkMiniMap();
   const run = () => { try { const out = V[fn](m[1] ? decodeURIComponent(m[1]) : null, params); main.innerHTML = out.html; out.after && out.after(); window.PapalitaMotion?.refresh(main); main.focus({ preventScroll: true }); window.scrollTo(0, out.keep ? scrollY : 0); }
     catch (e) { console.error(e); main.innerHTML = `<div class="view">${emptyState('help', 'Something went wrong', 'We could not load this screen. Please try again.', 'Try again', 'reload')}</div>`; } updateChrome(); };
   first = false; run();
@@ -645,7 +648,7 @@ function openItem(id, editKey) {
   <form class="pd" style="padding-top:0" novalidate>${item.opts.map(g => `<fieldset style="border:0;padding:0;margin:14px 0 0"><legend style="font-weight:800;margin-bottom:8px">${esc(g.label)} ${g.req ? '<span class="status n">Required</span>' : '<span class="mu sm">Optional</span>'}</legend>${g.ch.map(c => `<label class="opt"><input type="${g.type === 'radio' ? 'radio' : 'checkbox'}" name="${esc(g.id)}" value="${esc(c.n)}" ${(st.sel[g.id] || []).includes(c.n) ? 'checked' : ''}><span class="grow">${esc(c.n)}</span><span class="mu">${isSizeChoice(g) ? peso(Number(item.price) + Number(c.p || 0)) : c.p ? '+' + peso(c.p) : 'Free'}</span></label>`).join('')}</fieldset>`).join('')}
   <div class="field" style="margin-top:16px"><label for="note">Special instructions</label><textarea class="in" id="note" maxlength="200" placeholder="${esc(instructionPlaceholder(item, rest))}">${esc(st.note)}</textarea></div></form>
   <div class="sticky-foot row"><div class="qty" role="group" aria-label="Quantity"><button data-sa="dec" aria-label="Decrease quantity">${ic('minus', 18)}</button><b data-qty aria-live="polite">${st.qty}</b><button data-sa="inc" aria-label="Increase quantity">${ic('plus', 18)}</button></div><button class="btn p grow" data-sa="add" ${item.available ? '' : 'disabled'}><span data-tot></span></button></div>`, { label: item.name });
-  const upd = () => { const f = $('form', el); st.sel = {}; item.opts.forEach(g => { st.sel[g.id] = $$(`input[name=${g.id}]:checked`, f).map(i => i.value); }); st.note = $('#note', el).value.trim(); $('[data-qty]', el).textContent = st.qty;
+  const upd = () => { const f = $('form', el); st.sel = {}; item.opts.forEach(g => { const gid = window.CSS?.escape ? CSS.escape(String(g.id)) : String(g.id).replace(/["\\]/g, '\\$&'); st.sel[g.id] = $$(`input[name="${gid}"]:checked`, f).map(i => i.value); }); st.note = $('#note', el).value.trim(); $('[data-qty]', el).textContent = st.qty;
     const size = item.opts.find(isSizeChoice);
     const choice = size?.ch.find(c => c.n === st.sel[size.id]?.[0]);
     $('[data-size-price]', el).textContent = peso(Number(item.price) + Number(choice?.p || 0));
@@ -659,11 +662,87 @@ function openItem(id, editKey) {
 /* ---------- cart ---------- */
 const sumHTML = c => `<div class="sum"><div class="r"><span>Subtotal</span><span>${peso(c.sub)}</span></div>${orderStatus.mode(c) === 'pickup' ? '' : `<div class="r"><span>Delivery fee</span><span>${c.promo && !c.perr && c.promo.type === 'ship' ? `<s class="mu">${peso(c.fee)}</s> <b class="ok">Free</b>` : c.fee==null?'Not supplied':peso(c.fee)}</span></div>`}
   ${c.disc && c.promo?.type !== 'ship' ? `<div class="r ok"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><span>−${peso(c.disc)}</span></div>` : ''}${c.tip ? `<div class="r"><span>Rider tip</span><span>${peso(c.tip)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${peso(c.total)}</span></div><p class="mu sm" style="margin-top:6px">Check tax details with the store.</p></div>`;
-const promoBox = c => `<section class="panel pp-voucher-panel" aria-labelledby="pp-checkout-vouchers">
-  <div class="row sp wrap"><div><h3 id="pp-checkout-vouchers">Vouchers</h3><p class="mu sm">One voucher per checkout.</p></div>
-  <button type="button" class="btn s sm" data-a="choosevoucher">${ic('ticket',17)}${S.promo?'Change voucher':'Choose voucher'}</button></div>
-  ${S.promo?`<div class="row sp wrap pp-selected-voucher"><div><b>${esc(S.promo)}</b><p class="${c.perr?'err':'ok sm'}">${esc(c.perr||`You save ${peso(c.disc)}.`)}</p></div><button type="button" class="btn o sm" data-a="rmpromo">Remove voucher</button></div>`:''}
-</section>`;
+const CK_LEAFLET_BASE = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
+let ckLeafletPromise = null, ckMiniMap = null, ckMiniMapHost = null;
+function loadCkLeaflet() {
+  if (window.L?.map) return Promise.resolve(window.L);
+  if (ckLeafletPromise) return ckLeafletPromise;
+  const link = Object.assign(document.createElement('link'), {
+    rel: 'stylesheet', href: CK_LEAFLET_BASE + 'leaflet.css',
+    integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossOrigin: 'anonymous'
+  });
+  const script = Object.assign(document.createElement('script'), {
+    src: CK_LEAFLET_BASE + 'leaflet.js',
+    integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossOrigin: 'anonymous'
+  });
+  ckLeafletPromise = Promise.all([link, script].map(node => new Promise((resolve, reject) => {
+    node.onload = resolve;
+    node.onerror = () => reject(Error('Map preview unavailable.'));
+    document.head.append(node);
+  }))).then(() => window.L).catch(err => {
+    link.remove(); script.remove(); ckLeafletPromise = null; throw err;
+  });
+  return ckLeafletPromise;
+}
+function destroyCkMiniMap() {
+  if (ckMiniMap) { try { ckMiniMap.remove(); } catch {} ckMiniMap = null; }
+  ckMiniMapHost = null;
+}
+function isValidLatLngPair(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+function mountCkMiniMap() {
+  const host = $('#ck-minimap');
+  if (!host) { destroyCkMiniMap(); return; }
+  const a = checkoutAddress();
+  const pin = confirmedPin(a) || phonePin;
+  const center = deliveryConfig?.center;
+  const hasPin = Array.isArray(pin) && pin.length === 2 && isValidLatLngPair(pin[1], pin[0]);
+  const hasCenter = Array.isArray(center) && center.length === 2 && isValidLatLngPair(center[0], center[1]);
+  const target = hasPin ? [pin[1], pin[0]] : hasCenter ? [center[0], center[1]] : null;
+  if (!target) { destroyCkMiniMap(); return; }
+  destroyCkMiniMap();
+  loadCkLeaflet().then(L => {
+    if (!host.isConnected || $('#ck-minimap') !== host || CK.fulfillment !== 'delivery') return;
+    destroyCkMiniMap();
+    ckMiniMapHost = host;
+    host.classList.add('is-live');
+    ckMiniMap = L.map(host, {
+      center: target, zoom: hasPin ? 16 : 14,
+      zoomControl: false, attributionControl: false,
+      dragging: false, touchZoom: false, scrollWheelZoom: false,
+      doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false
+    });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, crossOrigin: true
+    }).addTo(ckMiniMap);
+    requestAnimationFrame(() => { try { ckMiniMap?.invalidateSize(false); } catch {} });
+  }).catch(() => { /* Keep styled fallback grid */ });
+}
+const promoBox = (c, barangay) => {
+  const allActive = activeVouchers();
+  const usableCount = allActive.filter(p => !calc(S.cart, p.code, barangay).perr).length;
+  const promoObj = S.promo ? (allActive.find(p => p.code === S.promo) || c.promo) : null;
+  const title = S.promo ? (promoObj ? voucherTitle(promoObj) : S.promo) : 'Select a voucher';
+  const sub = S.promo
+    ? (c.perr || `You save ${peso(c.disc)}`)
+    : usableCount ? `${usableCount} available for this order` : allActive.length ? 'Check available vouchers' : 'Tap to enter a voucher code';
+  const subCls = S.promo ? (c.perr ? 'ck-v-err' : 'ck-v-save') : 'ck-v-sub';
+  return `<section class="ck-card ck-voucher-card" aria-labelledby="pp-checkout-vouchers">
+    <button type="button" class="ck-voucher-row" data-a="choosevoucher" id="pp-checkout-vouchers">
+      <span class="ck-voucher-ic" aria-hidden="true">${ic('ticket', 20)}</span>
+      <span class="ck-voucher-copy">
+        <b class="ck-v-title">${esc(title)}</b>
+        <small class="${subCls}">${esc(sub)}</small>
+      </span>
+      <span class="ck-chev" aria-hidden="true">${ic('chev', 18)}</span>
+    </button>
+    ${S.promo ? `<div class="ck-voucher-foot">
+      <span class="ck-code-chip">${ic('ticket', 13)}${esc(S.promo)}</span>
+      <button type="button" class="ck-link-rm" data-a="rmpromo">Remove</button>
+    </div>` : ''}
+  </section>`;
+};
 function voucherOptions(){
   const vouchers=activeVouchers();
   return vouchers.length?vouchers.map(p=>{
@@ -684,42 +763,205 @@ async function chooseVoucher(){
 }
 function renderVoucherCheckout(focusVoucher=true){
   const phone=$('#cp')?.value, note=$('#di')?.value, position=scrollY;
+  if(phone!=null)CK.phone=phone;
+  if(note!=null)CK.note=note;
   render();
   if(phone!=null&&$('#cp'))$('#cp').value=phone;
   if(note!=null&&$('#di'))$('#di').value=note;
   if(focusVoucher) $('[data-a=choosevoucher]')?.focus({preventScroll:true});
   window.scrollTo(0,position);
 }
+const ckPinSvg = `<svg class="ck-map-pin" viewBox="0 0 36 46" width="32" height="41" aria-hidden="true">
+  <ellipse cx="18" cy="43" rx="7" ry="2.6" fill="rgba(0,0,0,.22)"/>
+  <path d="M18 42S4 27 4 17a14 14 0 1 1 28 0c0 10-14 25-14 25z" fill="#e53935" stroke="#fff" stroke-width="2.5"/>
+  <circle cx="18" cy="17" r="5.2" fill="#fff"/>
+</svg>`;
 V.cartView = () => {
   if (pendingCheckout(S.user.id)) return {html: `<section class="view">${pageHead('Order review')}
     <div class="panel"><h2>Check your order</h2><p class="mu" style="margin:8px 0 16px">We could not confirm your previous checkout. Retrying sends the same order request and returns the original order if it was already saved.</p>
-    <button class="btn p" id="place" data-a="place">Retry checkout</button></div></section>`};
-  const c = calc();
+    <div class="row wrap" style="gap:10px"><button class="btn p" id="place" data-a="place"><span>Retry checkout</span></button><button class="btn o" type="button" data-a="dismiss-pending">Start fresh</button></div></div></section>`};
+  const a = checkoutAddress(); if (a) CK.addr = a.id;
+  const barangay = addressBarangay(a);
+  const c = calc(S.cart, S.promo, barangay);
   if (!S.cart.lines.length) return { html: `<section class="view">${pageHead('Your cart')}${emptyState('cart', 'Your cart is empty', 'Add something delicious and it will show up here.', 'Browse food', 'browse')}</section>` };
-  const a = checkoutAddress(); if (a) CK.addr = a.id; const r=c.r;
-  const pl = payLabel(), tip = CK.tip || 0; const fee = c.promo && !c.perr && c.promo.type === 'ship' ? `<s class="mu">${peso(c.fee)}</s> <b class="gl">Free</b>` : c.feeKnown?peso(c.fee):deliveryConfig?.enabled?'Awaiting quote':deliveryConfig?'Not configured':'Loading…';
-  return { after:()=>void prepareDeliveryPricing(), html: `<section class="view pp-cart-view" style="max-width:640px;margin:0 auto"><div class="rv-h"><button class="ib w" data-a="back" aria-label="Go back">${ic('back')}</button><h1>ORDER REVIEW</h1><span style="width:44px"></span></div>
-  <div class="rv-lab"><span>Order type</span></div><div class="chips"><button class="chip ${CK.fulfillment === 'delivery' ? 'on' : ''}" data-a="fulfillment" data-v="delivery">Delivery</button><button class="chip ${CK.fulfillment === 'pickup' ? 'on' : ''}" data-a="fulfillment" data-v="pickup">Pickup at store</button></div><div class="rv-lab"><span>${CK.fulfillment === 'pickup' ? 'Pickup locations' : 'Delivery address'}</span>${CK.fulfillment === 'pickup' ? '' : '<button data-a="addrpick">EDIT</button>'}</div>
-  ${CK.fulfillment === 'pickup' ? `<div class="panel">${c.groups.map(g => `<p><b>${esc(g.rest?.name || 'Store')}</b><br>${esc(g.rest?.addr || 'Contact the store for pickup location')}</p>`).join('')}</div>` : `<div class="row" style="gap:14px"><span class="pbtn" style="width:56px;height:56px;background:#fff;color:var(--ink);box-shadow:var(--sh)">${ic('pin', 22)}</span><div class="grow">${a ? `<b style="font-size:20px">${esc(a.label)}</b> ${a.def ? '<span class="status n" style="letter-spacing:.06em">PRIMARY</span>' : ''}<p class="mu">${esc(a.line)} • ${esc(a.city)}${a.landmark ? '<br>Landmark: ' + esc(a.landmark) : ''}</p>` : `<b>No address yet</b><p class="mu">Add where we should deliver.</p>`}</div></div>`}
-  ${c.pickup?'':quotePanel(a)}
-  <div class="field" style="margin-top:14px"><label for="cp">Contact number</label><input class="in" id="cp" inputmode="tel" value="${esc(S.user.phone || '')}" placeholder="09XXXXXXXXX" autocomplete="tel"><p class="err" id="cpe"></p></div>
-  <div class="mint row" style="margin-top:6px">${ic('clock',22)}<p class="sm">${CK.fulfillment === 'pickup' ? 'We’ll let you know when your order is ready to collect.' : 'The store confirms preparation and delivery timing after accepting your order.'}</p></div>
-  <div class="rv-lab"><span>Your selection · ${c.groups.length} store(s)</span><button data-a="browse">ADD ITEMS</button></div>
-  ${c.groups.map(g => `<h3 style="margin:16px 0 6px;color:var(--gc,#087F32)">${esc(g.rest?.name || 'Store')} · ${peso(g.sub)}</h3>${g.lines.map(l => `<div class="row pp-cart-line" style="gap:16px;align-items:flex-start;padding:8px 0">${photo(l.img, l.name, { ar: '1', w: 240 }).replace('class="ph', 'style="width:100px;border-radius:18px;flex:none" class="ph')}<div class="grow"><div class="row sp" style="align-items:flex-start"><h3 style="font-size:19px">${esc(l.name)}</h3><b style="font-size:19px">${peso(l.unit * l.qty)}</b></div><p class="mu sm">${esc(selText(l)) || 'Standard'}${l.note ? ' · “' + esc(l.note) + '”' : ''}</p>
-  <div class="row sp" style="margin-top:10px"><div class="qty mintq"><button data-a="qty" data-k="${l.key}" data-d="-1" aria-label="Decrease ${esc(l.name)}">${ic('minus', 16)}</button><b>${l.qty}</b><button data-a="qty" data-k="${l.key}" data-d="1" aria-label="Increase ${esc(l.name)}">${ic('plus', 16)}</button></div><span><button class="rm" data-a="editline" data-k="${l.key}" data-id="${l.itemId}" style="color:var(--mu)">EDIT</button> <button class="rm" data-a="rmline" data-k="${l.key}" aria-label="Remove ${esc(l.name)}">REMOVE</button></span></div></div></div>`).join('')}`).join('')}
-  <div class="rv-lab"><span>Payment method</span><button data-a="paypick">CHANGE</button></div>
-  <div class="mint row" style="gap:14px"><span class="paybadge">${ic('card', 22)}</span><div class="grow"><b style="font-size:18px">${esc(pl[0])}</b><div class="lab" style="font-size:12px">${esc(pl[1])}</div></div><span class="tick">${ic('check', 16)}</span></div>
-  <div class="field" style="margin-top:14px"><label for="di">Instructions (optional)</label><textarea class="in" id="di" maxlength="200" placeholder="Gate color, landmarks, leave at lobby…"></textarea></div>
-  ${CK.fulfillment === 'pickup' ? '' : `<div class="rv-lab" style="margin-top:24px"><span>Tip your rider</span><span class="sm mu" style="letter-spacing:0;text-transform:none;font-weight:600">Optional</span></div><div class="chips">${[0, 20, 30, 50, 100].map(v => `<button class="chip ${tip === v ? 'on' : ''}" data-a="tip" data-v="${v}" aria-pressed="${tip === v}">${v ? peso(v) : 'No tip'}</button>`).join('')}</div>`}
-  <div style="margin-top:14px">${promoBox(c)}</div>
-  <div class="sum" style="margin-top:18px;font-size:18px"><div class="r mu"><span>Order Subtotal</span><b style="color:var(--ink)">${peso(c.sub)}</b></div><div class="r mu"><span>${CK.fulfillment === 'pickup' ? 'Pickup Fee' : deliveryConfig?.enabled ? 'Delivery fee' : 'Delivery fee estimate'}</span><b style="color:var(--ink)">${fee}</b></div>${c.disc && c.promo?.type !== 'ship' ? `<div class="r gl"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><b>−${peso(c.disc)}</b></div>` : ''}${tip ? `<div class="r mu"><span>Rider tip</span><b style="color:var(--ink)">${peso(tip)}</b></div>` : ''}<div class="r tot"><span>Total</span><b>${c.feeKnown ? peso(c.total + tip) : 'Fee unavailable'}</b></div><p class="sm mu">Check tax details with the store.</p></div>
-  ${!c.feeKnown&&deliveryConfig?.enabled===false?'<p class="note" style="margin-top:15px">Delivery charges are not configured for this barangay. Choose pickup or contact the store.</p>':''}
-  ${!c.minOk ? `<p class="err" style="margin:10px 0">Some stores have not reached their minimum order amount.</p>` : ''}
-  <button class="pbar" id="place" data-a="place" data-total="${c.total+tip}" ${c.minOk&&c.feeKnown&&!c.perr?'':'disabled'}><span>Place Order</span><i></i><b>${c.feeKnown?peso(c.total+tip):'Fee unavailable'}</b></button>
-  <p class="mu sm" style="text-align:center;margin-top:12px;letter-spacing:.04em">TAPPING PLACE ORDER CONFIRMS YOUR ACCEPTANCE OF TERMS</p><p style="text-align:center;margin-top:8px"><span class="sm mu">Orders are submitted securely to Papalita. Cash payment only.</span></p></section>` }; };
+  const pl = payLabel(), tip = CK.tip || 0;
+  const q = !c.pickup && deliveryConfig?.enabled ? activeDeliveryQuote(a) : null;
+  const area = !c.pickup && deliveryConfig?.enabled ? deliveryConfig.areas.find(x => x.id === a?.areaId && x.barangay === barangay) : null;
+  const pin = !c.pickup ? confirmedPin(a) : null;
+  const quoteRoadKm = q ? [...q.byStore.values()].map(({details:d}) => d?.source === 'fixed_area' ? null : (d?.road_m || 0) / 1000).filter(v => v !== null) : [];
+  const distText = quoteRoadKm.length === 1 ? `${quoteRoadKm[0].toFixed(2)} km by road` : quoteRoadKm.length > 1 ? `${quoteRoadKm.length} stores quoted` : 'Timing confirmed by store';
+  const feeDisplay = c.promo && !c.perr && c.promo.type === 'ship'
+    ? `<s class="mu">${peso(c.fee)}</s> <b class="ck-free">Free</b>`
+    : c.feeKnown ? peso(c.fee) : deliveryConfig?.enabled ? 'Awaiting quote' : deliveryConfig ? 'Not configured' : 'Loading…';
+  const canPlace = c.minOk && c.feeKnown && !c.perr;
+  const totalText = c.feeKnown ? peso(c.total + tip) : 'Fee unavailable';
+  const mapTapAction = area ? 'delivery-pin' : a ? 'addrform' : 'addrpick';
+  const mapTapAttr = area ? '' : a ? ` data-id="${esc(a.id)}"` : '';
+  const mapChipText = pin ? 'Pin set · Tap to move' : area ? 'Tap to set map pin' : 'Choose address';
+  const phoneVal = CK.phone ?? S.user.phone ?? '';
+  const noteVal = CK.note ?? '';
+  return {
+    after: () => { mountCkMiniMap(); void prepareDeliveryPricing(); },
+    html: `<section class="view pp-cart-view ck-page">
+      <header class="ck-head">
+        <button type="button" class="ck-back" data-a="back" aria-label="Go back">${ic('back', 20)}</button>
+        <h1>Checkout</h1>
+        <button type="button" class="ck-clear" data-a="clearcart">Clear</button>
+      </header>
+
+      <div class="ck-seg" role="tablist" aria-label="Order type">
+        <button type="button" role="tab" aria-selected="${!c.pickup}" class="${!c.pickup ? 'on' : ''}" data-a="fulfillment" data-v="delivery">${ic('bike', 17)}<span>Delivery</span></button>
+        <button type="button" role="tab" aria-selected="${c.pickup}" class="${c.pickup ? 'on' : ''}" data-a="fulfillment" data-v="pickup">${ic('store', 17)}<span>Self pick-up</span></button>
+      </div>
+
+      ${c.pickup ? `
+      <div class="ck-card ck-pickup-card">
+        <div class="ck-addr-meta">
+          <span class="ck-dot-ok">${ic('clock', 15)}</span>
+          <b>Self pick-up</b><span class="mu">· Ready notification from store</span>
+        </div>
+        <div class="ck-divider"></div>
+        ${c.groups.map(g => `<div class="ck-pickup-row">
+          <span class="ck-pickup-ic">${ic('store', 18)}</span>
+          <div class="grow">
+            <b>${esc(g.rest?.name || 'Store')}</b>
+            <p class="mu sm">${esc(g.rest?.addr || 'Contact the store for pickup location')}</p>
+          </div>
+        </div>`).join('')}
+      </div>` : `
+      <div class="ck-card ck-addr-card">
+        <div class="ck-minimap-wrap">
+          <div id="ck-minimap" class="ck-minimap" aria-hidden="true"></div>
+          ${ckPinSvg}
+          <button type="button" class="ck-map-tap" data-a="${mapTapAction}"${mapTapAttr} aria-label="${esc(mapChipText)}"></button>
+          <span class="ck-pin-chip">${ic('pin', 12)}${esc(mapChipText)}</span>
+        </div>
+        <div class="ck-addr-body">
+          <div class="ck-addr-meta">
+            <b>Delivery</b><span class="mu">· ${esc(distText)}</span>
+          </div>
+          <div class="ck-divider"></div>
+          <div class="ck-addr-row">
+            <div class="grow ck-addr-text">
+              ${a ? `<div class="ck-addr-title"><b>${esc(a.label)}</b>${a.def ? '<span class="ck-badge-sm">Primary</span>' : ''}</div>
+                <p class="mu sm">${esc(a.line)}, ${esc(a.city)}${a.landmark ? ' · ' + esc(a.landmark) : ''}</p>`
+              : `<b>Add delivery address</b><p class="mu sm">Choose where your order should be delivered.</p>`}
+            </div>
+            <button type="button" class="ck-change" data-a="addrpick">${a ? 'Change' : 'Add'} ${ic('chev', 15)}</button>
+          </div>
+          ${quotePanel(a)}
+        </div>
+      </div>`}
+
+      ${c.groups.map(g => {
+        const minAmt = Number(g.rest?.min || 0);
+        const minShort = !c.pickup && minAmt > 0 && g.sub < minAmt ? minAmt - g.sub : 0;
+        const logoSrc = g.rest?.logo_url || g.rest?.cover || '';
+        return `<div class="ck-card ck-store-card">
+          <div class="ck-store-head">
+            <div class="ck-store-id">
+              ${logoSrc ? photo(logoSrc, g.rest?.name || 'Store', { ar: '1', w: 96, cls: 'ck-store-ph' }) : `<span class="ck-store-ph ck-store-fallback">${ic('store', 16)}</span>`}
+              <div class="grow">
+                <b>${esc(g.rest?.name || 'Store')}</b>
+                ${minShort > 0 ? `<small class="ck-min-warn">Min. order ${peso(minAmt)} · add ${peso(minShort)} more</small>` : ''}
+              </div>
+            </div>
+            <button type="button" class="ck-change" data-a="${g.rest ? 'rest' : 'browse'}"${g.rest ? ` data-id="${esc(g.rest.id)}"` : ''}>Add items ${ic('chev', 15)}</button>
+          </div>
+          <div class="ck-items">
+            ${g.lines.map(l => `<div class="ck-item">
+              ${photo(l.img, l.name, { ar: '1', w: 180, cls: 'ck-item-ph' })}
+              <div class="grow ck-item-body">
+                <div class="ck-item-top">
+                  <b>${esc(l.name)}</b>
+                  <b class="ck-item-price">${peso(l.unit * l.qty)}</b>
+                </div>
+                <p class="mu sm ck-item-sub">${esc(selText(l) || 'Standard')}${l.note ? ' · “' + esc(l.note) + '”' : ''}</p>
+                <div class="ck-item-acts">
+                  <div class="ck-qty" role="group" aria-label="Quantity for ${esc(l.name)}">
+                    <button type="button" data-a="qty" data-k="${esc(l.key)}" data-d="-1" aria-label="Decrease ${esc(l.name)}">${ic('minus', 14)}</button>
+                    <span>${l.qty}</span>
+                    <button type="button" data-a="qty" data-k="${esc(l.key)}" data-d="1" aria-label="Increase ${esc(l.name)}">${ic('plus', 14)}</button>
+                  </div>
+                  <div class="ck-item-links">
+                    <button type="button" data-a="editline" data-k="${esc(l.key)}" data-id="${esc(l.itemId)}">Edit</button>
+                    <button type="button" class="rm" data-a="rmline" data-k="${esc(l.key)}" aria-label="Remove ${esc(l.name)}">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>`).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+
+      ${promoBox(c, barangay)}
+
+      <div class="ck-section">
+        <span class="ck-label">Payment method</span>
+        <button type="button" class="ck-card ck-pay-row" data-a="paypick">
+          <span class="ck-pay-ic">${ic('card', 20)}</span>
+          <span class="grow ck-pay-copy">
+            <b>${esc(pl[0])}</b>
+            <small>${esc(pl[1])}</small>
+          </span>
+          <span class="ck-change">Change ${ic('chev', 15)}</span>
+        </button>
+      </div>
+
+      <div class="ck-card ck-details-card">
+        <div class="ck-input-row">
+          <label for="cp">Contact number</label>
+          <input class="ck-in" id="cp" inputmode="tel" value="${esc(phoneVal)}" placeholder="09XXXXXXXXX" autocomplete="tel">
+          <p class="err" id="cpe"></p>
+        </div>
+        <div class="ck-divider"></div>
+        <div class="ck-input-row">
+          <label for="di">${c.pickup ? 'Pickup note (optional)' : 'Delivery instructions (optional)'}</label>
+          <textarea class="ck-in ck-ta" id="di" rows="2" maxlength="200" placeholder="${c.pickup ? 'Any note for the store…' : 'Gate color, landmark, leave at lobby…'}">${esc(noteVal)}</textarea>
+        </div>
+      </div>
+
+      ${c.pickup ? '' : `<div class="ck-card ck-tip-card">
+        <div class="ck-tip-head"><b>Tip your rider</b><span class="mu sm">Optional</span></div>
+        <div class="ck-tip-chips">${[0, 20, 30, 50, 100].map(v => `<button type="button" class="ck-tip-chip ${tip === v ? 'on' : ''}" data-a="tip" data-v="${v}" aria-pressed="${tip === v}">${v ? peso(v) : 'No tip'}</button>`).join('')}</div>
+      </div>`}
+
+      <div class="ck-card ck-sum" aria-label="Order summary">
+        <div class="ck-sum-r"><span>Subtotal</span><span>${peso(c.sub)}</span></div>
+        <div class="ck-sum-r"><span>${c.pickup ? 'Pickup fee' : 'Delivery fee'}</span><span>${feeDisplay}</span></div>
+        ${c.disc && c.promo?.type !== 'ship' ? `<div class="ck-sum-r ck-sum-disc"><span>Voucher (${esc(c.promo?.code || 'Discount')})</span><span>−${peso(c.disc)}</span></div>` : ''}
+        ${tip ? `<div class="ck-sum-r"><span>Rider tip</span><span>${peso(tip)}</span></div>` : ''}
+        <div class="ck-divider"></div>
+        <div class="ck-sum-r ck-sum-tot"><span>Total</span><span>${totalText}</span></div>
+        <p class="ck-tax-note">Cash payment only · Check tax details with the store.</p>
+      </div>
+
+      ${!c.feeKnown && deliveryConfig?.enabled === false ? '<p class="ck-warn">Delivery charges are not configured for this barangay. Choose Self pick-up or contact the store.</p>' : ''}
+      ${!c.minOk ? '<p class="ck-warn ck-warn-err">Some stores have not reached their minimum order amount.</p>' : ''}
+
+      <p class="ck-terms">Tapping Place order confirms your acceptance of our terms.</p>
+
+      <div class="ck-dock">
+        <div class="ck-dock-total">
+          <small>Total</small>
+          <b>${totalText}</b>
+        </div>
+        <button type="button" class="ck-place-btn" id="place" data-a="place" data-total="${c.total + tip}" ${canPlace ? '' : 'disabled'}>
+          <span>Place order</span>
+        </button>
+      </div>
+    </section>`
+  };
+};
 
 /* ---------- checkout ---------- */
-let CK = { addr: null, pay: 'cod', det: {}, fulfillment: 'delivery', tip: 0 };
+let CK = { addr: null, pay: 'cod', det: {}, fulfillment: 'delivery', tip: 0, phone: null, note: '' };
+function resetCheckoutState() {
+  CK = { addr: null, pay: 'cod', det: {}, fulfillment: 'delivery', tip: 0, phone: null, note: '' };
+  selectedPin = null; currentDeliveryQuote = null; deliveryEstimate = null; deliveryRequest = null; deliveryMessage = '';
+  pendingAttempt = null; checkoutBusy = false;
+  destroyCkMiniMap();
+}
 let deliveryConfig, deliveryConfigRequest, phoneLocationRequest, phonePin, selectedPin;
 let currentDeliveryQuote, deliveryEstimate, deliveryRequest, deliveryMessage = '';
 const checkoutStoreIds = () => cartGroups().map(g => g.rid).sort();
@@ -801,27 +1043,28 @@ async function prepareDeliveryPricing() {
 }
 
 function quotePanel(a) {
-  if (!deliveryConfig) return `<p class="sm mu" role="status">${esc(deliveryMessage || 'Loading delivery pricing…')}</p>
-    ${deliveryMessage ? '<button type="button" class="btn s sm" data-a="delivery-retry">Retry delivery setup</button>' : ''}`;
+  if (!deliveryConfig) return `<div class="ck-quote"><p class="sm mu" role="status">${esc(deliveryMessage || 'Loading delivery pricing…')}</p>
+    ${deliveryMessage ? '<div class="ck-quote-acts"><button type="button" class="ck-pill-btn" data-a="delivery-retry">Retry setup</button></div>' : ''}</div>`;
   if (!deliveryConfig.enabled) return '';
   const q = activeDeliveryQuote(a), pin = confirmedPin(a);
   const area = deliveryConfig.areas.find(x => x.id === a?.areaId && x.barangay === addressBarangay(a));
   const estimateKey = JSON.stringify([S.user.id,checkoutStoreIds(),phonePin]);
   const estimated = !q && deliveryEstimate?.key === estimateKey && Number.isFinite(deliveryEstimate.total);
-  return `<section class="panel" style="margin-top:14px" aria-label="Delivery quote">
-    <h3>Delivery quote</h3>
-    <p class="sm mu">${area ? esc(area.name + ', ' + area.barangay) : 'Choose a barangay and purok or sitio to confirm your delivery area.'}</p>
-    ${estimated ? `<p class="sm mu">Phone location estimate for ${esc(deliveryEstimate.area)} · ${peso(deliveryEstimate.total)}</p>` : ''}
-    ${q ? [...q.byStore.values()].map(({store_id,details:d}) => `<p class="sm" style="margin-top:8px"><b>${esc(R(store_id)?.name || 'Store')} · ${peso(d.total_centavos/100)}</b><br>
-      ${d.source==='fixed_area'?'Fixed area rate':(d.road_m/1000).toFixed(2)+' km by road'} · Base ${peso(d.base_centavos/100)}${d.interior_centavos?' + '+peso(d.interior_centavos/100)+' interior top-up':''}${d.terrain_centavos?' + '+peso(d.terrain_centavos/100)+' upland surcharge':''}</p>`).join('') : ''}
-    <p class="sm mu" role="status" style="margin-top:8px">${esc(deliveryMessage || (pin ? 'Delivery pin selected.' : 'Add a delivery pin for a road-based quote.'))}</p>
-    <div class="row wrap" style="margin-top:8px">
-      ${a && !area ? `<button type="button" class="btn s sm" data-a="addrform" data-id="${esc(a.id)}">Confirm area</button>` : ''}
-      ${!a ? '<button type="button" class="btn s sm" data-a="addrform">Add delivery address</button>' : ''}
-      ${area ? `<button type="button" class="btn s sm" data-a="delivery-gps">Use phone location</button>
-        <button type="button" class="btn s sm" data-a="delivery-pin">Set map pin</button>
-        <button type="button" class="btn p sm" data-a="delivery-quote" ${deliveryRequest?'disabled':''}>${deliveryRequest?'Getting quote…':'Get delivery quote'}</button>` : ''}
-    </div></section>`;
+  return `<div class="ck-quote" aria-label="Delivery quote">
+    <div class="ck-quote-info">
+      <span class="ck-quote-area">${area ? esc(area.name + ', ' + area.barangay) : 'Confirm barangay & purok/sitio for delivery fee.'}</span>
+      ${estimated ? `<span class="ck-quote-est">GPS estimate (${esc(deliveryEstimate.area)}): ${peso(deliveryEstimate.total)}</span>` : ''}
+      ${q ? [...q.byStore.values()].map(({store_id,details:d}) => `<span class="ck-quote-line"><b>${esc(R(store_id)?.name || 'Store')} · ${peso(d.total_centavos/100)}</b> — ${d.source==='fixed_area'?'Fixed area rate':(d.road_m/1000).toFixed(2)+' km'} · Base ${peso(d.base_centavos/100)}${d.interior_centavos?' + '+peso(d.interior_centavos/100)+' interior':''}${d.terrain_centavos?' + '+peso(d.terrain_centavos/100)+' upland':''}</span>`).join('') : ''}
+      <span class="ck-quote-msg" role="status">${esc(deliveryMessage || (pin ? 'Pin set. Tap Get quote to lock the delivery fee.' : 'Add a pin for a road-based quote.'))}</span>
+    </div>
+    <div class="ck-quote-acts">
+      ${a && !area ? `<button type="button" class="ck-pill-btn ck-pill-dark" data-a="addrform" data-id="${esc(a.id)}">Confirm area</button>` : ''}
+      ${!a ? '<button type="button" class="ck-pill-btn ck-pill-dark" data-a="addrform">Add address</button>' : ''}
+      ${area ? `<button type="button" class="ck-pill-btn" data-a="delivery-gps">${ic('nav', 13)}GPS</button>
+        <button type="button" class="ck-pill-btn" data-a="delivery-pin">${ic('pin', 13)}Map pin</button>
+        <button type="button" class="ck-pill-btn ck-pill-dark" data-a="delivery-quote" ${deliveryRequest?'disabled':''}>${deliveryRequest?'Quoting…':'Get quote'}</button>` : ''}
+    </div>
+  </div>`;
 }
 
 async function selectDeliveryPin(fromMap, button) {
@@ -830,7 +1073,8 @@ async function selectDeliveryPin(fromMap, button) {
   button.disabled = true;
   try {
     const center = deliveryConfig.center;
-    const start = confirmedPin(address) || phonePin || [center[1],center[0]];
+    const centerPoint = Array.isArray(center) && center.length === 2 && isValidLatLngPair(center[0], center[1]) ? [center[1], center[0]] : null;
+    const start = confirmedPin(address) || phonePin || centerPoint;
     const point = fromMap ? await window.PapalitaLiveMap.pickPin(start) : await getPhonePin();
     if (!point || !S.user.in || !onCheckout() || quoteKey(checkoutAddress()) !== key) return;
     if (!fromMap) phonePin = point;
@@ -916,7 +1160,8 @@ function finishCheckout(attempt, orders) {
   S.orders.unshift(...newOrders);
   if (checkoutCartStamp() === attempt.cart) {
     S.user.phone = attempt.request.p_phone;
-    CK.tip = 0;
+    CK.tip = 0; CK.phone = null; CK.note = '';
+    selectedPin = null; currentDeliveryQuote = null; deliveryEstimate = null; deliveryMessage = '';
     S.cart = {rid:null,lines:[]};
     S.promo = null;
   }
@@ -939,7 +1184,8 @@ async function placeOrder() {
   try {
     if (!attempt) return await submitOrder();
     btn.disabled = true;
-    btn.textContent = 'Retrying checkout…';
+    btn.classList.add('is-loading');
+    (btn.firstElementChild || btn).textContent = 'Retrying checkout…';
     const db = authDB();
     const {data: auth, error: authError} = await db.auth.getUser();
     if (authError) throw authError;
@@ -971,7 +1217,7 @@ async function submitOrder() {
   if (CK.pay !== 'cod') return toast('Only cash payment is available.');
   const db = window.PAPALITA_DB;
   if (!db) return toast('Supabase is unavailable. Please try again.');
-  const btn = $('#place'); btn.disabled = true; btn.firstElementChild.textContent = 'Placing orders…';
+  const btn = $('#place'); btn.disabled = true; btn.classList.add('is-loading'); (btn.firstElementChild || btn).textContent = 'Placing order…';
   const customer = S.user.id;
   const reviewedTotal=Number(btn.dataset.total??(c.total+CK.tip)), reviewedPromo=S.promo;
   const reviewedCart = checkoutCartStamp();
@@ -1041,7 +1287,7 @@ async function submitOrder() {
       if (onCheckout()) render();
     } else {
       toast(error.message || 'Order not confirmed. Try again.');
-      if (btn.isConnected) { btn.disabled = false; btn.firstElementChild.textContent = 'Place Order'; }
+      if (btn.isConnected) { btn.disabled = false; btn.classList.remove('is-loading'); (btn.firstElementChild || btn).textContent = 'Place order'; }
     }
   }
 }
@@ -1884,6 +2130,7 @@ async function deleteCustomerAccount(button) {
     for (const key of BUCKET) S[key] = fresh[key];
     S.user = fresh.user;
     savePendingCheckout(customerId, null);
+    resetCheckoutState();
     clearSession();
     AU.prefill = '';
     AU.view = 'login';
@@ -1984,7 +2231,7 @@ const A = {
   fav: b => toggleFav(b.dataset.k, b.dataset.id), item: b => openItem(b.dataset.id),
   rest: b => { const restaurant = R(b.dataset.id); if (restaurant) go('/restaurant/' + encodeURIComponent(restaurant.id)); },
   restmenu: b => go('/restaurant/' + b.dataset.id),
-  quick: b => { const x = ITEM(b.dataset.id); if ((x.item.opts||[]).length) { openItem(x.item.id); return; } const host = b.closest('.card,.mi'), src = (host && $('.ph', host)) || b; addToCart(x.item, x.rest, defSel(x.item), 1, '', null, { rect: src.getBoundingClientRect(), img: x.item.img }); tickBtn(b); },
+  quick: b => { const x = ITEM(b.dataset.id); if (!x) return; if ((x.item.opts||[]).length) { openItem(x.item.id); return; } const host = b.closest('.card,.mi'), src = (host && $('.ph', host)) || b; addToCart(x.item, x.rest, defSel(x.item), 1, '', null, { rect: src.getBoundingClientRect(), img: x.item.img }); tickBtn(b); },
   loc: locSheet, askloc:locSheet,
   qa: b => { const id = b.dataset.id; if (id === 'rests') go('/discover?tab=rests&reset=1' + (HC !== 'all' ? '&cat=' + encodeURIComponent(HC) : '')); else if (id === 'order') go('/discover?tab=dishes&reset=1'); else if (id === 'track') { const o = myOrders().find(isCurrent); o ? go('/track/' + o.id) : (toast('No active orders to track.'), go('/orders')); } else if (id === 'promo') go('/promos'); else moreSheet(); },
   filters: () => go('/discover?f=1&tab=dishes'), catall: () => go('/categories'), cat: b => b.dataset.id === 'catering' ? go('/catering') : go('/discover?tab=dishes&reset=1&cat=' + encodeURIComponent(b.dataset.id)),
@@ -2005,9 +2252,9 @@ const A = {
     setPromo(code,message=>{error.textContent=message;});
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.id); toast(`Copied ${b.dataset.id}.`); } catch { toast('Could not copy the code. You can enter it manually at checkout.'); } },
-  qty: b => { const l = S.cart.lines.find(x => x.key === b.dataset.k); l.qty += +b.dataset.d; if (l.qty < 1) return A.rmline(b); if (l.qty > 99) l.qty = 99; save(); updateChrome(); render(); },
+  qty: b => { const l = S.cart.lines.find(x => x.key === b.dataset.k); if (!l) return; l.qty += +b.dataset.d; if (l.qty < 1) return A.rmline(b); if (l.qty > 99) l.qty = 99; save(); updateChrome(); render(); },
   editline: b => openItem(b.dataset.id, b.dataset.k),
-  rmline: b => { const i = S.cart.lines.findIndex(x => x.key === b.dataset.k), l = S.cart.lines[i], rid = S.cart.rid; S.cart.lines.splice(i, 1); S.cart.rid = S.cart.lines[0]?.rid || null; save(); updateChrome(); render(); toast(`${l.name} removed.`, 'Undo', () => { S.cart.lines.splice(i, 0, l); S.cart.rid = rid; save(); updateChrome(); render(); }); },
+  rmline: b => { const i = S.cart.lines.findIndex(x => x.key === b.dataset.k); if (i < 0) return; const l = S.cart.lines[i], rid = S.cart.rid; S.cart.lines.splice(i, 1); S.cart.rid = S.cart.lines[0]?.rid || null; save(); updateChrome(); render(); toast(`${l.name} removed.`, 'Undo', () => { S.cart.lines.splice(Math.min(i, S.cart.lines.length), 0, l); S.cart.rid = rid; save(); updateChrome(); render(); }); },
   clearcart: () => confirmDlg('Remove everything from your cart?', 'Clear cart', true).then(ok => { if (ok) { S.cart = { rid: null, lines: [] }; save(); updateChrome(); render(); } }),
   fulfillment: b => { CK.fulfillment = b.dataset.v; if (CK.fulfillment === 'pickup') CK.tip = 0; render(); },
   tocheckout: () => { const c = calc(); if (!S.cart.lines.length) return toast('Your cart is empty.'); if (!c.minOk) return toast('Some stores have not reached their minimum order.'); go('/checkout'); },
@@ -2031,6 +2278,7 @@ hideagain: b => {
     const card = b.closest('[data-order-cancel-gesture]');
     showOrderCancel(card, b.getAttribute('aria-expanded') === 'false');
   },
+  'dismiss-pending': () => confirmDlg('Only start fresh if you checked Orders and this checkout was not placed. Continue?', 'Start fresh', true).then(ok => { if (ok) { savePendingCheckout(S.user.id, null); render(); } }),
   'delivery-retry': () => { deliveryMessage = ''; updateDeliveryView(); },
   'delivery-gps': b => void selectDeliveryPin(false,b),
   'delivery-pin': b => void selectDeliveryPin(true,b),
@@ -2067,6 +2315,7 @@ hideagain: b => {
       const result = await authDB().auth.signOut();
       if (result.error) return toast('Could not sign out: ' + result.error.message);
       S.user.in = false;
+      resetCheckoutState();
       clearSession();
       save();
       AU.view = 'login';
@@ -2153,7 +2402,9 @@ document.addEventListener('keydown', e => { const t = e.target; if ((e.key === '
   if (e.key === 'Enter' && t.id === 'q' && t.value.trim()) { e.preventDefault(); A.sugg({ dataset: { t: 'q', id: t.value.trim() } }); } });
 document.addEventListener('input', e => { const t = e.target;
   if (t.id === 'q') { $('#sg').innerHTML = suggestions(t.value); $('[data-a=clearq]').hidden = !t.value; }
-  if (t.id === 'dq') { F.q = t.value; $('[data-a=dclear]').hidden = !t.value; fillResults(); } });
+  if (t.id === 'dq') { F.q = t.value; $('[data-a=dclear]').hidden = !t.value; fillResults(); }
+  if (t.id === 'cp') { CK.phone = t.value; }
+  if (t.id === 'di') { CK.note = t.value; } });
 document.addEventListener('change', e => { const t = e.target;
   if (t.matches('[data-sort]')) { F.sort = t.value; fillResults(); }
   if (t.id === 'pimg' && t.files[0]) { const f = t.files[0]; if (!/^image\//.test(f.type) || f.size > 6e6) return toast('Choose an image under 6 MB.'); const im = new Image(), u = URL.createObjectURL(f);
@@ -2210,7 +2461,7 @@ window.PAPALITA_DB?.auth.onAuthStateChange((event)=>{
     AU.googlePendingForm=null;
     AU.busy=false;
     window.PapalitaLegal?.reset();
-    setTimeout(()=>{S.user.in=false;AU.view='login';save();render();},0);
+    setTimeout(()=>{S.user.in=false;resetCheckoutState();AU.view='login';save();render();},0);
   }
 });
 Object.assign(A, AUTH_A);
