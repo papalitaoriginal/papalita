@@ -111,6 +111,16 @@
               <a class="papa-rider-btn papa-rider-call" href="#" hidden>Call</a>
             </div>
           </div>
+          <div class="papa-card papa-timeline-card">
+            <h3>Order status</h3>
+            <ol class="papa-timeline">
+              ${['Order confirmed','Preparing your food','Rider picked up','On the way','Delivered'].map((lbl, i) => `<li data-line="${i}"><span>${lbl}</span><time></time></li>`).join('')}
+            </ol>
+          </div>
+          <div class="papa-card papa-route-card">
+            <div class="papa-from"><small>From</small><b></b></div>
+            <div class="papa-to"><small>To</small><b></b><span></span></div>
+          </div>
           <p class="papa-map-guide" hidden>Dashed line shows the direct path toward your drop-off.</p>
           <div class="papa-map-actions">
             <button class="btn s sm papa-map-pin" type="button" hidden>Set drop-off pin</button>
@@ -142,6 +152,13 @@
     const pin = select('.papa-map-pin'), save = select('.papa-map-save'), cancel = select('.papa-map-cancel');
     const guide = select('.papa-map-guide'), center = select('.papa-map-center');
     const useCenter = select('.papa-map-use-center'), crosshair = select('.papa-map-crosshair');
+    select('.papa-from b').textContent = order?.store_name || 'Papalita store';
+    select('.papa-to b').textContent = order?.address_label || 'Your drop-off';
+    select('.papa-to span').textContent = typeof order?.delivery_address === 'string' ? order.delivery_address : '';
+    const clock = date => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    // Only times of status changes seen while this screen is open; no invented history.
+    const seenAt = {};
+    let lastIndex = null;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let L, map, rider, home, storeMarker, line, frame, timer, expiry, resize;
     let busy = false, editing = false, draft, snapshot, fitted = false;
@@ -236,10 +253,22 @@
         el.classList.toggle('is-done', idx >= 0 && i < idx);
         el.classList.toggle('is-active', idx >= 0 && i === idx);
       });
+      if (snapshot?.status && idx >= 0) {
+        if (lastIndex !== null && idx > lastIndex) seenAt[idx] = clock(new Date());
+        lastIndex = idx;
+      }
+      select('.papa-timeline-card').hidden = phase === 'cancelled';
+      dialog.querySelectorAll('.papa-timeline li').forEach(el => {
+        const i = Number(el.dataset.line);
+        el.classList.toggle('is-done', idx >= 0 && (i < idx || (complete && i === idx)));
+        el.classList.toggle('is-active', !complete && i === idx);
+        el.querySelector('time').textContent = seenAt[i] || '';
+      });
       finding.hidden = !(active.has(phase) && snapshot && !snapshot.assigned && !gps() && !editing);
       const eta = snapshot?.eta_minutes;
       if (Number.isFinite(eta) && eta > 0 && !complete) {
-        etaEl.textContent = `~${Math.round(eta)} min`;
+        const minutes = Math.round(eta) || 1;
+        etaEl.innerHTML = `<b>${minutes}</b> min<small>Arriving ${clock(new Date(Date.now() + minutes * 60000))}</small>`;
         etaEl.hidden = false;
       } else { etaEl.hidden = true; }
 
