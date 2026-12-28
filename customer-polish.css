@@ -770,3 +770,83 @@ body:has(.pn-shade){overflow:hidden}
 .ck-confirm-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .ck-confirm-acts button{min-height:46px;border:0;border-radius:999px;background:#eef0e8;color:#1d2414;font-weight:800;cursor:pointer}
 .ck-confirm-acts button.ok{background:#93c83e;color:#303d12}
+
+/* Checkout base layout. These ck-* classes had no styles anywhere before. */
+.ck-page,.ck-page *{box-sizing:border-box}
+.ck-page{--g:#93c83e;--gd:#303d12;--soft:#f3f5ee;--tx:#1d2414;--m:#6f7666;width:100%;color:var(--tx);min-height:0;border-radius:18px}
+.ck-page svg{flex:none}
+.ck-page .grow{flex:1;min-width:0}
+.ck-page p{margin:0}
+.ck-page button{font-family:inherit;cursor:pointer}
+.ck-page .ck-head h1{flex:1;text-align:center}
+.ck-page .ck-back{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:#fff;color:var(--tx)}
+.ck-page .ck-clear{min-height:40px;min-width:40px;border:0;background:none;color:#a83a2c;font-size:12px;font-weight:700}
+.ck-page .ck-seg button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px}
+.ck-page .ck-card{width:100%;background:#fff;border:0;border-radius:18px;padding:14px;margin:0}
+.ck-page .ck-addr-card{padding:8px}
+.ck-page .ck-minimap-wrap{position:relative;height:150px;border-radius:13px;overflow:hidden;isolation:isolate;background:#e8f1eb}
+.ck-page .ck-minimap{position:absolute;inset:0;height:100%;border:0;border-radius:0}
+.ck-page .ck-map-pin{position:absolute;left:50%;top:50%;width:32px;height:41px;transform:translate(-50%,-90%);z-index:500;pointer-events:none}
+.ck-page .ck-map-tap{position:absolute;inset:0;z-index:600;width:100%;border:0;background:transparent}
+.ck-page .ck-pin-chip{position:absolute;right:8px;bottom:8px;z-index:550;display:flex;align-items:center;gap:4px;padding:5px 9px;border-radius:999px;background:#fff;font-size:11px;font-weight:700;pointer-events:none}
+.ck-page .ck-addr-body{padding:11px 7px 5px}
+.ck-page .ck-addr-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.ck-page .ck-divider{height:1px;background:#e8ebe2;margin:10px 0}
+.ck-page .ck-addr-row,.ck-page .ck-pickup-row,.ck-page .ck-store-head,.ck-page .ck-store-id{display:flex;align-items:center;gap:10px}
+.ck-page .ck-pickup-row{padding:6px 0}
+.ck-page .ck-addr-title{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ck-page .ck-addr-text{overflow-wrap:anywhere}
+.ck-page .ck-badge-sm{padding:2px 7px;border-radius:99px;background:#e9f1da;font-size:10px;font-weight:700}
+.ck-page .ck-change{display:inline-flex;align-items:center;gap:2px;flex:none;min-height:36px;border:0;background:none;color:#557a1c;font-size:12px;font-weight:800}
+.ck-page .ck-store-head{justify-content:space-between;margin-bottom:10px}
+.ck-page .ck-store-id{flex:1;min-width:0}
+.ck-page .ck-store-id b,.ck-page .ck-min-warn{display:block}
+.ck-page .ck-min-warn{font-size:11px;color:#a85a12}
+.ck-page .ck-store-ph{display:grid;place-items:center;flex:none;width:32px!important;height:32px!important;aspect-ratio:1!important;border-radius:9px;overflow:hidden;background:var(--soft)}
+.ck-page .ck-item{display:flex;gap:12px;padding:10px 0}
+.ck-page .ck-item+.ck-item{border-top:1px solid #e8ebe2}
+.ck-page .ck-item-ph{position:relative;flex:none;width:68px!important;height:68px!important;min-height:0!important;aspect-ratio:1!important;border-radius:13px;overflow:hidden;background:var(--soft)}
+.ck-page .ck-store-ph img,.ck-page .ck-item-ph img{width:100%;height:100%;object-fit:cover}
+.ck-page .ck-item-body{min-width:0}
+.ck-page .ck-item-top{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.ck-page .ck-item-price{white-space:nowrap}
+.ck-page .ck-item-sub{font-size:12px;overflow-wrap:anywhere}
+.ck-page .ck-item-acts{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-top:8px}
+.ck-page .ck-qty{display:flex;align-items:center;gap:8px;border-radius:999px;background:var(--soft);padding:2px}
+.ck-page .ck-qty button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:#fff;color:var(--tx)}
+.ck-page .ck-qty span{min-width:16px;text-align:center;font-size:13px;font-weight:800}
+.ck-page .ck-item-links{display:flex;gap:4px}
+.ck-page .ck-item-links button{min-height:34px;padding:0 7px;border:0;background:none;color:#557a1c;font-size:11px;font-weight:700}
+.ck-page .ck-item-links .rm{color:#a83a2c}
+.ck-page .ck-v-title{font-size:14px}
+.ck-page .ck-voucher-copy small{font-size:12px;color:var(--m)}
+.ck-page .ck-voucher-copy .ck-v-err{color:#a83a2c}
+.ck-page .ck-code-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700}
+.ck-page .ck-link-rm{border:0;background:none;color:#a83a2c;font-size:12px;font-weight:700}
+.ck-page .ck-label{display:block;margin:0 4px 6px;font-size:12px;font-weight:700;color:var(--m)}
+.ck-page .ck-pay-row{display:flex;align-items:center;gap:12px;text-align:left}
+.ck-page .ck-pay-copy b,.ck-page .ck-pay-copy small{display:block}
+.ck-page .ck-pay-copy small{font-size:11px;color:var(--m)}
+.ck-page .ck-input-row label{display:block;margin-bottom:5px;font-size:12px;font-weight:700}
+.ck-page .ck-in{width:100%;min-height:44px;padding:10px 12px;border:1px solid #e1e5da;border-radius:12px;background:var(--soft);font:16px inherit;font-family:inherit;color:var(--tx)}
+.ck-page .ck-in.bad{border-color:#a83a2c}
+.ck-page .ck-ta{resize:vertical}
+.ck-page .ck-tip-head,.ck-page .ck-sum-r{display:flex;justify-content:space-between;gap:12px}
+.ck-page .ck-tip-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.ck-page .ck-tip-chip{min-height:38px;padding:0 13px;border:1px solid #e1e5da;border-radius:999px;background:#fff;color:var(--tx);font-size:12px;font-weight:700}
+.ck-page .ck-sum{font-size:13px}
+.ck-page .ck-sum .ck-divider{margin:3px 0}
+.ck-page .ck-sum-tot{font-size:16px;font-weight:800}
+.ck-page .ck-sum-disc,.ck-page .ck-free{color:#557a1c}
+.ck-page .ck-tax-note,.ck-page .ck-terms{font-size:11px;color:var(--m);text-align:center}
+.ck-page .ck-warn{padding:10px 12px;border-radius:12px;background:#fff4e2;font-size:12px}
+.ck-page .ck-warn-err{background:#fdecea;color:#8d2d20}
+.ck-page .ck-quote{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:12px;overflow-wrap:anywhere}
+.ck-page .ck-quote-acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.ck-page .ck-pill-btn{min-height:38px;padding:0 13px;border:1px solid #d8ddd0;border-radius:999px;background:#fff;color:var(--tx);font-size:12px;font-weight:700}
+.ck-page .ck-pill-dark{background:var(--gd);border-color:var(--gd);color:#fff}
+/* Dock sits above the bottom navigation so neither covers the other. */
+.ck-page .ck-dock{max-width:680px;margin:0 auto;bottom:calc(var(--nav,0px) + var(--sb,0px))}
+.ck-page .ck-dock-total small,.ck-page .ck-dock-total b{display:block}
+.ck-page .ck-dock-total b{font-size:18px;white-space:nowrap}
+.ck-page{padding-bottom:96px}
