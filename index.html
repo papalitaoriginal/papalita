@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg9">
+<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg10">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -2120,11 +2120,12 @@ main {
   function scheduleSync() {
     if (scheduled) return;
     scheduled = true;
-
-    requestAnimationFrame(function () {
-      scheduled = false;
-      syncPapalitaBrand();
-    });
+    setTimeout(function () {
+      requestAnimationFrame(function () {
+        scheduled = false;
+        syncPapalitaBrand();
+      });
+    }, 140);
   }
 
   new MutationObserver(scheduleSync).observe(
@@ -2595,7 +2596,18 @@ main {
     return origFetch(input, init);
   };
 
-  const observer = new MutationObserver(() => requestAnimationFrame(syncCheckoutFee));
+  let feeQueued = false;
+  const scheduleFee = () => {
+    if (feeQueued) return;
+    feeQueued = true;
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        feeQueued = false;
+        syncCheckoutFee();
+      });
+    }, 100);
+  };
+  const observer = new MutationObserver(scheduleFee);
   window.addEventListener('DOMContentLoaded', () => {
     syncCheckoutFee();
     observer.observe(document.body, { childList: true, subtree: true });
@@ -2755,7 +2767,7 @@ main {
   const schedule = () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(run);
+    setTimeout(() => requestAnimationFrame(run), 120);
   };
   new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
@@ -2814,10 +2826,12 @@ main {
   const schedule = () => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      injectToggles();
-    });
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        scheduled = false;
+        injectToggles();
+      });
+    }, 140);
   };
   new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectToggles);
@@ -3117,10 +3131,12 @@ main {
   new MutationObserver(() => {
     if (mapSyncQueued) return;
     mapSyncQueued = true;
-    requestAnimationFrame(() => {
-      mapSyncQueued = false;
-      syncCheckoutMaps();
-    });
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        mapSyncQueued = false;
+        syncCheckoutMaps();
+      });
+    }, 140);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncCheckoutMaps);
@@ -3446,10 +3462,12 @@ main {
   new MutationObserver(() => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      syncAll();
-    });
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        queued = false;
+        syncAll();
+      });
+    }, 120);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAll);
