@@ -145,65 +145,20 @@ body {
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: var(--canvas);
+  background:
+    radial-gradient(60vw 52vw at 92% 4%, var(--orb-1) 0%, transparent 66%),
+    radial-gradient(56vw 48vw at 2% 32%, var(--orb-2) 0%, transparent 68%),
+    radial-gradient(52vw 46vw at 86% 88%, var(--orb-3) 0%, transparent 66%),
+    radial-gradient(44vw 40vw at 45% 58%, var(--orb-4) 0%, transparent 68%),
+    var(--canvas);
   transition: background-color 260ms ease;
 }
-.pp-ambient i {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(95px);
-  will-change: transform;
-}
-.pp-ambient .orb-1 {
-  top: -12%;
-  right: -8%;
-  width: 56vw;
-  height: 56vw;
-  max-width: 720px;
-  max-height: 720px;
-  background: radial-gradient(circle, var(--orb-1) 0%, transparent 70%);
-  animation: pp-fp-drift 22s ease-in-out infinite alternate;
-}
-.pp-ambient .orb-2 {
-  top: 26%;
-  left: -14%;
-  width: 50vw;
-  height: 50vw;
-  max-width: 640px;
-  max-height: 640px;
-  background: radial-gradient(circle, var(--orb-2) 0%, transparent 72%);
-  animation: pp-fp-drift-b 26s ease-in-out infinite alternate;
-}
-.pp-ambient .orb-3 {
-  bottom: 4%;
-  right: 8%;
-  width: 44vw;
-  height: 44vw;
-  max-width: 560px;
-  max-height: 560px;
-  background: radial-gradient(circle, var(--orb-3) 0%, transparent 70%);
-  animation: pp-fp-drift 30s ease-in-out infinite alternate-reverse;
-}
-.pp-ambient .orb-4 {
-  top: 52%;
-  left: 36%;
-  width: 34vw;
-  height: 34vw;
-  max-width: 460px;
-  max-height: 460px;
-  background: radial-gradient(circle, var(--orb-4) 0%, transparent 70%);
-  animation: pp-fp-drift-b 28s ease-in-out infinite alternate;
-}
+.pp-ambient i,
 .pp-ambient .grain {
-  display: none;
-}
-@keyframes pp-fp-drift {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(-4%, 5%, 0) scale(1.06); }
-}
-@keyframes pp-fp-drift-b {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(4%, -5%, 0) scale(1.05); }
+  display: none !important;
+  animation: none !important;
+  filter: none !important;
+  will-change: auto !important;
 }
 
 main,
@@ -2436,3 +2391,137 @@ a.li:active,
   cursor: pointer;
   padding: 0 2px;
 }
+
+/* ---------- 16. fpg10: 60FPS MOBILE PWA & PLAY STORE GLASSMORPHISM OPTIMIZATION ---------- */
+/* Keep full frosted glass look on every screen while removing expensive multi-layer GPU blurs on scrolled content */
+.pg-h .ib,
+.fcard,
+.pp-hero,
+.ib.w,
+.search .sbox,
+.sugg,
+.chips.solid .chip,
+.card,
+.card.big,
+.panel,
+.mint,
+.again,
+.home-promo-card,
+.pp-install-strip,
+.pp-order-status,
+.pp-paper-ticket,
+.pp-home-voucher.pp-paper-ticket,
+.ck-page .ck-card,
+.ck-page .ck-pay-row,
+.ck-dock,
+.ck-confirm,
+.sheet .sticky-foot,
+.pn-header .pn-avatar,
+.pn-message,
+.pn-settings,
+.pp-auth-layout,
+.pp-deals-bar,
+.pp-pay-pref {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Preserve rich translucent frosted glass appearance without re-blurring framebuffer every scroll frame */
+:root {
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.78));
+  --glass-bg-solid: rgba(255, 255, 255, 0.94);
+  --glass-bg-hover: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.86));
+  --glass-bg-nav: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(235, 250, 240, 0.68));
+}
+html.dark {
+  --glass-bg: linear-gradient(145deg, rgba(22, 42, 30, 0.88), rgba(14, 28, 20, 0.82));
+  --glass-bg-solid: rgba(16, 30, 22, 0.95);
+  --glass-bg-hover: linear-gradient(145deg, rgba(28, 52, 37, 0.92), rgba(18, 34, 24, 0.86));
+  --glass-bg-nav: linear-gradient(135deg, rgba(16, 36, 24, 0.8), rgba(10, 22, 15, 0.74));
+}
+
+/* Real GPU frosted blur ONLY on lightweight fixed/overlay chrome (lean 10–12px pass) */
+.topbar,
+.pp-home-header,
+.bnav,
+.ck-head,
+.pp-cart-summary:not([hidden]),
+.pn-panel,
+.pn-status-toast,
+.pp-confirm-sheet,
+dialog#papalitaLegal .legal-card,
+#toasts .toast,
+.pp-notif-toast {
+  backdrop-filter: blur(12px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+}
+.ov,
+.pn-shade,
+.pp-confirm-ov {
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+}
+.pp-embed-map-chip,
+.pp-map-expand-btn {
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+/* Isolate layout/paint on scrolling cards so list scroll stays silky smooth on Android & iOS WebView */
+.card,
+.card.big,
+.panel,
+.pn-swipe-item {
+  contain: layout style;
+}
+.pn-swipe-item > .pn-message,
+.pn-swipe-item > .panel[data-a="nopen"] {
+  will-change: auto !important;
+}
+.pn-swipe-item.is-swiping > .pn-message,
+.pn-swipe-item.is-swiping > .panel[data-a="nopen"] {
+  will-change: transform !important;
+}
+
+/* Lighter single-pass shadows & crisp mobile touch performance */
+@media (max-width: 1023px) {
+  .topbar,
+  .pp-home-header,
+  .bnav,
+  .ck-head,
+  .pp-cart-summary:not([hidden]),
+  .pn-panel,
+  .pn-status-toast,
+  .pp-confirm-sheet {
+    backdrop-filter: blur(10px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(135%) !important;
+  }
+  .pp-embed-map-chip,
+  .pp-map-expand-btn {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .card,
+  .card.big,
+  .panel {
+    box-shadow: var(--glass-highlight), 0 6px 18px -10px rgba(8, 72, 32, 0.16) !important;
+  }
+  html.dark .card,
+  html.dark .card.big,
+  html.dark .panel {
+    box-shadow: var(--glass-highlight), 0 10px 24px -12px rgba(0, 0, 0, 0.52) !important;
+  }
+}
+
+@media (hover: none) {
+  .card:hover,
+  .card.big:hover,
+  .chipc:hover,
+  .pn-message:hover,
+  .pn-del-btn:hover,
+  .pn-toolbar .pn-text-button:hover:not(:disabled),
+  .pn-settings .pn-text-button:hover:not(:disabled) {
+    transform: none !important;
+  }
+}
+
