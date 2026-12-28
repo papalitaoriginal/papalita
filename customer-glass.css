@@ -1252,9 +1252,8 @@ html.dark .ck-dock {
   justify-content: center !important;
 }
 
-/* ---------- 11. NOTIFICATIONS, MAP, LEGAL & AUTH (Full contrast guaranteed) ---------- */
+/* ---------- 11. NOTIFICATIONS (Modern Frosted Papalita Green Center & Floating Toasts) ---------- */
 .papa-live-map-dialog,
-.pn-panel,
 dialog#papalitaLegal .legal-card {
   background: var(--glass-bg-solid) !important;
   color: var(--ink) !important;
@@ -1262,35 +1261,343 @@ dialog#papalitaLegal .legal-card {
   backdrop-filter: blur(24px) saturate(165%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
 }
-.pn-toolbar,
-.pn-settings {
-  background: var(--sf) !important;
-  color: var(--mu) !important;
+
+/* Blurred emerald backdrop */
+.pn-shade {
+  background: rgba(6, 22, 13, 0.42) !important;
+  backdrop-filter: blur(10px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(135%) !important;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 10px 0 !important;
+  animation: pnShadeIn 180ms ease both !important;
 }
-.pn-heading p,
-.pn-message-meta,
-.pn-empty p,
-.pn-toast-copy small,
-.pn-bubble p,
-.pn-toast-copy p,
-.pn-message-actions .pn-mark {
-  color: var(--mu) !important;
+@keyframes pnShadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.pn-message-meta b,
-.pn-heading h2 { color: var(--ink) !important; }
-.pn-bubble.unread {
-  background: var(--or-s) !important;
-  border-color: var(--glass-border-strong) !important;
+@keyframes pnPanelUp {
+  from { opacity: 0; transform: translateY(22px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
-.pn-text-button,
-.pn-message-actions button { color: var(--or) !important; }
-.pn-icon-button { color: var(--ink) !important; }
-.pn-status-toast {
+@keyframes pnToastDrop {
+  from { opacity: 0; transform: translateY(-16px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pnDotPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(8, 127, 50, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(8, 127, 50, 0); }
+}
+
+/* Floating Frosted Panel */
+.pn-panel {
+  width: min(100%, 440px) !important;
+  height: min(76dvh, 620px) !important;
+  border-radius: 28px 28px 0 0 !important;
   background: var(--glass-bg-solid) !important;
   color: var(--ink) !important;
   border: 1px solid var(--glass-border) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  box-shadow: var(--glass-highlight), 0 -18px 54px -16px rgba(4, 34, 16, 0.48) !important;
+  backdrop-filter: blur(30px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(195%) !important;
+  animation: pnPanelUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  overflow: hidden !important;
+}
+@media (min-width: 760px) {
+  .pn-shade {
+    padding: 72px 20px 20px !important;
+    align-items: flex-start !important;
+    justify-content: flex-end !important;
+  }
+  .pn-panel {
+    border-radius: 26px !important;
+    height: min(72dvh, 600px) !important;
+    box-shadow: var(--glass-highlight), 0 26px 64px -18px rgba(4, 34, 16, 0.46) !important;
+  }
+}
+
+/* Curved Signature Papalita Green Header */
+.pn-header {
+  position: relative !important;
+  padding: 16px 14px 16px 16px !important;
+  background: linear-gradient(135deg, #066a29 0%, #087f32 58%, #0ba342 100%) !important;
+  border-bottom: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 22px -12px rgba(5, 48, 22, 0.48) !important;
+  color: #ffffff !important;
+  gap: 12px !important;
+}
+.pn-header .pn-avatar {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  color: #ffffff !important;
+}
+.pn-header .pn-avatar img {
+  width: 24px !important;
+  height: 24px !important;
+  filter: brightness(0) invert(1) !important;
+}
+.pn-heading h2 {
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  color: #ffffff !important;
+}
+.pn-heading p {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.84) !important;
+  margin-top: 2px !important;
+}
+.pn-icon-button {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #ffffff !important;
+  font-size: 22px !important;
+  transition: transform 140ms ease, background 140ms ease !important;
+}
+.pn-icon-button:hover {
+  background: rgba(255, 255, 255, 0.3) !important;
+  transform: scale(1.05) !important;
+}
+
+/* Minimal Pill Toolbar */
+.pn-toolbar {
+  padding: 8px 14px !important;
+  min-height: 46px !important;
+  background: transparent !important;
+  border-bottom: 1px solid var(--ln) !important;
+  color: var(--mu) !important;
+}
+.pn-toolbar .pn-text-button,
+.pn-settings .pn-text-button {
+  min-height: 32px !important;
+  padding: 5px 12px !important;
+  border-radius: 9999px !important;
+  background: var(--or-s) !important;
+  border: 1px solid var(--glass-border-strong) !important;
+  color: var(--or) !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  transition: background 140ms ease, transform 140ms ease !important;
+}
+.pn-toolbar .pn-text-button:hover:not(:disabled),
+.pn-settings .pn-text-button:hover:not(:disabled) {
+  background: rgba(8, 127, 50, 0.18) !important;
+  transform: translateY(-1px) !important;
+}
+.pn-toolbar .pn-text-button:disabled {
+  background: var(--sf) !important;
+  border-color: var(--ln) !important;
+  color: var(--mu) !important;
+  opacity: 0.65 !important;
+}
+
+/* Notification List Area */
+.pn-messages {
+  padding: 14px !important;
+  background: transparent !important;
+}
+.pn-thread {
+  gap: 10px !important;
+}
+
+/* Transform old chat bubbles into sleek modern glass notification cards */
+.pn-message {
+  position: relative !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 11px !important;
+  padding: 12px 13px !important;
+  border-radius: 18px !important;
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-border-subtle) !important;
+  box-shadow: var(--glass-highlight), 0 8px 20px -14px rgba(8, 56, 26, 0.28) !important;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
+  overflow: hidden !important;
+}
+.pn-message:hover {
+  transform: translateY(-1px) !important;
+  border-color: var(--glass-border-strong) !important;
+}
+.pn-message:has(.pn-bubble.unread) {
+  background: linear-gradient(135deg, rgba(8, 127, 50, 0.11), rgba(255, 255, 255, 0.68)) !important;
+  border-color: rgba(8, 127, 50, 0.34) !important;
+  box-shadow: inset 3.5px 0 0 #087f32, var(--glass-highlight), 0 10px 24px -14px rgba(8, 127, 50, 0.35) !important;
+}
+html.dark .pn-message:has(.pn-bubble.unread) {
+  background: linear-gradient(135deg, rgba(34, 229, 107, 0.16), rgba(16, 36, 24, 0.72)) !important;
+  border-color: rgba(34, 229, 107, 0.38) !important;
+  box-shadow: inset 3.5px 0 0 #22e56b, 0 10px 26px -14px rgba(0, 0, 0, 0.6) !important;
+}
+.pn-message > .pn-avatar {
+  margin-top: 2px !important;
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 12px !important;
+  background: var(--or-s) !important;
+  border: 1px solid var(--glass-border-strong) !important;
+  flex-shrink: 0 !important;
+}
+.pn-message > .pn-avatar img {
+  width: 20px !important;
+  height: 20px !important;
+}
+.pn-message-meta {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin: 0 0 3px !important;
+  font-size: 11px !important;
+  color: var(--mu) !important;
+}
+.pn-message-meta b {
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  color: var(--or) !important;
+  letter-spacing: 0.01em !important;
+}
+.pn-bubble,
+.pn-bubble.unread {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+.pn-bubble strong {
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: var(--ink) !important;
+  padding-right: 18px !important;
+  line-height: 1.3 !important;
+}
+.pn-bubble p {
+  margin: 3px 0 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+  color: var(--mu) !important;
+}
+.pn-unread {
+  top: 2px !important;
+  right: 0 !important;
+  width: 9px !important;
+  height: 9px !important;
+  background: #087f32 !important;
+  animation: pnDotPulse 1.8s ease-out infinite !important;
+}
+html.dark .pn-unread {
+  background: #22e56b !important;
+}
+.pn-message-actions {
+  display: flex !important;
+  gap: 8px !important;
+  margin: 9px 0 0 !important;
+}
+.pn-message-actions button {
+  min-height: 30px !important;
+  padding: 4px 12px !important;
+  border-radius: 9999px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  background: var(--or-s) !important;
+  color: var(--or) !important;
+  border: 1px solid var(--glass-border-strong) !important;
+}
+.pn-message-actions .pn-mark {
+  background: var(--sf) !important;
+  color: var(--mu) !important;
+  border: 1px solid var(--ln) !important;
+}
+
+/* Footer strip */
+.pn-settings {
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  background: var(--glass-bg-nav) !important;
+  border-top: 1px solid var(--ln) !important;
+  color: var(--mu) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+}
+.pn-feedback {
+  background: var(--or-s) !important;
+  color: var(--ink) !important;
+  border-top: 1px solid var(--glass-border-strong) !important;
+}
+.pn-empty {
+  padding: 28px 18px !important;
+  color: var(--ink) !important;
+}
+.pn-empty p {
+  color: var(--mu) !important;
+  max-width: 240px !important;
+}
+
+/* Dynamic Island-style Floating Status Toast & App Toasts */
+.pn-status-toast {
+  top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+  max-width: 400px !important;
+  padding: 12px 14px !important;
+  border-radius: 22px !important;
+  background: var(--glass-bg-solid) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--glass-border-strong) !important;
+  box-shadow: inset 3.5px 0 0 #087f32, var(--glass-highlight), 0 18px 42px -12px rgba(4, 34, 16, 0.38) !important;
+  backdrop-filter: blur(28px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(195%) !important;
+  animation: pnToastDrop 260ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+html.dark .pn-status-toast {
+  box-shadow: inset 3.5px 0 0 #22e56b, 0 20px 44px -12px rgba(0, 0, 0, 0.68) !important;
+}
+.pn-toast-copy small {
+  color: var(--or) !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  font-size: 10px !important;
+}
+.pn-toast-copy b {
+  color: var(--ink) !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+}
+.pn-toast-copy p {
+  color: var(--mu) !important;
+  font-size: 12.5px !important;
+}
+.pn-toast-copy a {
+  min-height: 30px !important;
+  margin-top: 6px !important;
+  padding: 4px 12px !important;
+  border-radius: 9999px !important;
+  background: #087f32 !important;
+  color: #ffffff !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  text-decoration: none !important;
+}
+#toasts .toast {
+  border-radius: 9999px !important;
+  padding: 10px 18px !important;
+  background: rgba(11, 32, 20, 0.88) !important;
+  color: #f4fbf6 !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.45) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+#toasts .toast button {
+  color: #4ef08a !important;
+  font-weight: 800 !important;
 }
 .papa-map-back,
 .papa-map-center {
@@ -1731,3 +2038,52 @@ html.dark .pp-confirm-ok {
 .ck-minimap.is-maplibre .maplibregl-ctrl-attrib {
   font-size: 9px !important;
 }
+.pp-map-expand-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  background: rgba(8, 127, 50, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 8px 18px -6px rgba(6, 48, 22, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+}
+html.dark .pp-map-expand-btn {
+  color: #041a0c;
+  background: rgba(34, 229, 107, 0.92);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.pp-map-expand-btn svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pp-brgy-select {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ln);
+  background: var(--input-well);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
