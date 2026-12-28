@@ -704,3 +704,69 @@ body:has(.pn-shade){overflow:hidden}
   cursor: pointer;
 }
 .papa-map-confirm-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+
+/* ===== Video-style tracking and checkout ===== */
+.papa-live-map-dialog,.ck-page,.ck-dock{--tk-green:#6f9a2b;--tk-lime:#93c83e;--tk-dark:#303d12;--tk-bg:#f3f5ee;--tk-ink:#1d2414;--tk-mu:#6f7666}
+.papa-live-map-dialog .papa-map-sheet{background:var(--tk-bg);max-height:58dvh}
+.papa-live-map-dialog .papa-map-sheet::before{display:none}
+.papa-live-map-dialog .papa-map-sheet h2{font-size:21px;color:var(--tk-ink)}
+.papa-live-map-dialog .papa-live-badge{background:#e6efd6;color:var(--tk-green)}
+.papa-live-map-dialog .papa-live-dot{background:var(--tk-green)}
+.papa-live-map-dialog .papa-eta-big{margin-left:auto;background:#fff;border-radius:14px;padding:8px 14px;text-align:right;font-size:13px}
+.papa-eta-big b{font-size:26px;line-height:1}
+.papa-eta-big small{display:block;font-size:11px;font-weight:500;color:var(--tk-mu)}
+.papa-live-map-dialog .papa-step{align-items:flex-start;text-align:left}
+.papa-live-map-dialog .papa-step.is-done .papa-step-bar{background:var(--tk-green)}
+.papa-live-map-dialog .papa-step.is-active .papa-step-bar{background:linear-gradient(90deg,var(--tk-green) 45%,#dfe4d6 45%)}
+.papa-live-map-dialog .papa-finding-pill{display:flex;background:#fff;border-radius:14px;padding:13px 14px}
+.papa-live-map-dialog .papa-rider-card,.papa-card{background:#fff;border:0;border-radius:16px;padding:14px;margin:10px 0}
+.papa-live-map-dialog .papa-rider-avatar{background:var(--tk-dark)}
+.papa-live-map-dialog .papa-rider-btn{background:var(--tk-lime);color:var(--tk-dark);border:0;padding:12px 18px}
+.papa-card h3{font-size:14px;margin:0 0 12px}
+.papa-timeline{list-style:none;margin:0;padding:0}
+.papa-timeline li{position:relative;display:flex;justify-content:space-between;gap:8px;min-height:34px;padding-left:24px;font-size:13px;color:#a3a99b}
+.papa-timeline li::before{content:'';position:absolute;left:0;top:3px;width:8px;height:8px;border:2px solid #d3d8ca;border-radius:50%}
+.papa-timeline li:not(:last-child)::after{content:'';position:absolute;left:5px;top:18px;bottom:0;width:2px;background:#e1e5da}
+.papa-timeline li.is-done,.papa-timeline li.is-active{color:var(--tk-ink)}
+.papa-timeline li.is-done::before{background:var(--tk-green);border-color:var(--tk-green)}
+.papa-timeline li.is-done::after{background:var(--tk-green)!important}
+.papa-timeline li.is-active{font-weight:800}
+.papa-timeline li.is-active::before{border-color:var(--tk-green)}
+.papa-timeline time{font-size:11px;font-weight:500;color:var(--tk-mu)}
+.papa-route-card>div{position:relative;padding-left:24px;margin-bottom:10px;font-size:13px}
+.papa-route-card>div::before{content:'';position:absolute;left:2px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--tk-green)}
+.papa-route-card>.papa-to{margin:0}
+.papa-route-card>.papa-to::before{background:#c93434}
+.papa-route-card small,.papa-route-card b,.papa-route-card span{display:block}
+.papa-route-card small,.papa-route-card span{font-size:11px;color:var(--tk-mu)}
+.papa-live-map-dialog .papa-arrived-card{background:#fff;border:0}
+.papa-live-map-dialog .papa-map-confirm-btn,.ck-page .ck-place-btn,.ck-dock .ck-place-btn{background:var(--tk-lime);color:var(--tk-dark);box-shadow:none}
+.ck-page{background:var(--tk-bg)}
+.ck-page .ck-store-card,.ck-page .ck-voucher-card,.ck-page .ck-details-card,.ck-page .ck-tip-card,.ck-page .ck-sum,.ck-page .ck-pay-row{border:0;border-radius:18px;box-shadow:none}
+.ck-page .ck-seg{background:#e7eade}
+.ck-page .ck-seg button.active,.ck-page .ck-seg button[aria-pressed="true"]{background:#fff;color:var(--tk-ink);box-shadow:0 1px 5px #0000000f}
+.ck-page .ck-voucher-card .btn{background:var(--tk-dark);color:#fff}
+
+/* Checkout: selected states, voucher stub, confirm dialog */
+.ck-page .ck-seg button.on,.ck-page .ck-seg button[aria-selected="true"]{background:#fff;color:#1d2414;box-shadow:0 1px 5px #0000001a}
+.ck-page .ck-tip-chip.on{background:#303d12;color:#fff;border-color:#303d12}
+.ck-page .ck-voucher-card{display:block;padding:0;overflow:hidden;background:#fff}
+.ck-page .ck-voucher-row{display:flex;align-items:stretch;gap:12px;width:100%;padding:0 12px 0 0;border:0;background:none;text-align:left;cursor:pointer}
+.ck-page .ck-voucher-ic{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:none;width:78px;height:auto;min-height:80px;border-radius:0;background:#e9f1da;color:#303d12}
+.ck-page .ck-voucher-ic small{font-size:11px;font-weight:700}
+.ck-page .ck-voucher-copy{flex:1;min-width:0;align-self:center}
+.ck-page .ck-voucher-copy>*{display:block}
+.ck-page .ck-v-btn{align-self:center;flex:none;background:#303d12;color:#fff;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:800}
+.ck-page .ck-voucher-foot{display:flex;justify-content:space-between;gap:10px;padding:8px 14px}
+.ck-confirm{width:min(340px,calc(100% - 40px));margin:auto;border:0;border-radius:22px;padding:22px;background:#fff;color:#1d2414;text-align:center}
+.ck-confirm::backdrop{background:#0008}
+.ck-confirm h2{font-size:19px;margin:0}
+.ck-confirm p{font-size:12px;color:#6f7666;margin:6px 0 14px}
+.ck-confirm dl{margin:0;padding:6px 14px;border-radius:14px;background:#f3f5ee}
+.ck-confirm dl>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:13px}
+.ck-confirm dt{color:#6f7666}
+.ck-confirm dd{margin:0;font-weight:800;text-align:right;overflow-wrap:anywhere}
+.ck-confirm-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.ck-confirm-acts button{min-height:46px;border:0;border-radius:999px;background:#eef0e8;color:#1d2414;font-weight:800;cursor:pointer}
+.ck-confirm-acts button.ok{background:#93c83e;color:#303d12}
