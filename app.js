@@ -99,22 +99,50 @@ const ALL = () => RS.flatMap(r => r.items.map(i => ({ item: i, rest: r })));
 const brg = () => window.BRGYS.find(b => b.n === (S.loc || {}).brgy) || window.BRGYS[0];
 const feeOf = (barangay = S.loc.brgy) => deliveryFees.get(barangay) ?? null;
 const iso = d => new Date(d).toISOString();
-function seed(){return {v:1,user:{id:null,name:'',email:'',phone:'',photo:'',in:false},users:{},recent:[],cart:{rid:null,lines:[]},fav:{items:[],rests:[]},promo:null,orders:[],cater:[],notes:[],addrs:[],pay:[],loc:{label:C.location?.label||'Poblacion, Alegria',brgy:'Poblacion',perm:'unknown'}};}
+function seed(){return {v:1,user:{id:null,name:'',email:'',phone:'',photo:'',in:false},users:{},recent:[],dismissedAgain:[],cart:{rid:null,lines:[]},fav:{items:[],rests:[]},promo:null,orders:[],cater:[],notes:[],addrs:[],pay:[],loc:{label:C.location?.label||'Poblacion, Alegria',brgy:'Poblacion',perm:'unknown'}};}
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!S || S.v !== 1) S = seed();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 // Migrate only authenticated, server-confirmed orders from the previous cache.
 const realId=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||''));
 S.orders=(S.orders||[]).filter(o=>realId(o.id)&&realId(o.uid)&&(o.source==='supabase'||o.demo===false)).map(o=>{const copy={...o,source:'supabase',pay:{...o.pay}};delete copy.demo;delete copy.pay.demo;return copy;});
 S.cater=(S.cater||[]).filter(q=>realId(q.id)&&realId(q.uid));
-S.notes=[];S.users=S.users||{};S.cart=S.cart||{rid:null,lines:[]};S.promo=null;S.pay=[];
+S.notes=[];S.users=S.users||{};S.dismissedAgain=Array.isArray(S.dismissedAgain)?S.dismissedAgain.map(String):[];S.cart=S.cart||{rid:null,lines:[]};S.promo=null;S.pay=[];
 const unread=()=>S.notes.filter(n=>!n.read&&n.uid===S.user.id).length;
 const cartCount = () => S.cart.lines.reduce((a, l) => a + l.qty, 0);
 // Backward-compatible migration: old carts had one rid for all lines.
 S.cart.lines.forEach(l => { if (!l.rid) l.rid = S.cart.rid || (ITEM(l.itemId) || {}).rest?.id; });
 S.cart.lines=S.cart.lines.filter(l=>ITEM(l.itemId)&&R(l.rid));
-const cartGroups = (cart = S.cart) => { const groups = new Map(); for (const line of cart.lines) { const rid = String(line.rid || cart.rid || ''); if (!groups.has(rid)) groups.set(rid, []); groups.get(rid).push(line); } return [...groups].map(([rid, lines]) => ({ rid, rest: R(rid), lines, sub: lines.reduce((sum, l) => sum + l.unit * l.qty, 0) })); };
+const cartGroups = (cart = S.cart) => {
+  const groups = new Map();
+  for (const line of cart.lines) {
+    const rid = String(line.rid || cart.rid || '');
+    if (!groups.has(rid)) groups.set(rid, []);
+    const item = ITEM(line.itemId)?.item;
+    const pricedLine = item?.opts?.some(isSizeChoice)
+      ? { ...line, unit: unitPrice(item, line.sel || {}) }
+      : line;
+    groups.get(rid).push(pricedLine);
+  }
+  return [...groups].map(([rid, lines]) => ({
+    rid, rest: R(rid), lines, sub: lines.reduce((sum, line) => sum + line.unit * line.qty, 0)
+  }));
+};
 
-const notify = (type, t, b, who) => { S.notes.unshift({ id: uid('n'), type, t, b, at: Date.now(), read: false, uid: who || S.user.id }); save(); };
+const extractOrderRef = (...parts) => {
+  for (const part of parts) {
+    const text = String(part || '');
+    const uuid = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
+    if (uuid) return uuid[0];
+    const legacy = text.match(/FD-\d+/i);
+    if (legacy) return legacy[0];
+  }
+  return '';
+};
+const notify = (type, t, b, whoOrMeta) => {
+  const meta = whoOrMeta && typeof whoOrMeta === 'object' ? whoOrMeta : { uid: whoOrMeta };
+  S.notes.unshift({ id: uid('n'), type, t, b, at: Date.now(), read: false, uid: meta.uid || S.user.id, ...(meta.orderId ? { orderId: meta.orderId } : {}), ...(meta.caterId ? { caterId: meta.caterId } : {}) });
+  save();
+};
 
 /* ---------- domain ---------- */
 const nowMin = () => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date()); return +p[0].value % 24 * 60 + +p[2].value; };
@@ -161,6 +189,7 @@ function watchStoreAvailability(repaint) {
 const hoursText = r => r.hours[0] === '00:00' && r.hours[1] === '24:00' ? 'Open 24 hours' : `${fmtT(r.hours[0])} – ${fmtT(r.hours[1])}`;
 
 const defSel = item => { const s = {}; (item.opts||[]).forEach(g => { if (g.req && g.ch?.length) s[g.id] = [g.ch[0].n]; }); return s; };
+const isSizeChoice = group => group.type === 'radio' && group.req && String(group.label || '').trim().toLowerCase() === 'size';
 const unitPrice = (item, sel) => Number(item.price) + (item.opts||[]).reduce((a, g) => a + (sel[g.id] || []).reduce((b, n) => b + Number((g.ch.find(c => c.n === n) || {}).p || 0), 0), 0);
 const selText = l => Object.values(l.sel || {}).flat().join(', ');
 const activeVouchers = (now = Date.now()) => window.PROMOS.filter(p => p.active !== false && Date.parse(p.expires_at) > now)
@@ -281,10 +310,13 @@ function render() {
   if(!S.user.in || AU.view==='reset') window.PapalitaLiveMap?.close();
   const [path, qs] = (location.hash.slice(1) || '/').split('?'), params = new URLSearchParams(qs || '');
   const main = $('#view');
-  if (!S.user.in || AU.view==='reset') { document.body.classList.add('authing'); main.innerHTML = authLayout(); window.PapalitaMotion?.refresh(main); afterAuth(); window.scrollTo(0, 0); updateChrome(); return; }
+  if (!S.user.in || AU.view==='reset') { destroyCkMiniMap(); document.body.classList.remove('pp-in-checkout'); document.body.classList.add('authing'); main.innerHTML = authLayout(); window.PapalitaMotion?.refresh(main); afterAuth(); window.scrollTo(0, 0); updateChrome(); return; }
   document.body.classList.remove('authing');
   let m, fn; for (const [re, f] of ROUTES) if ((m = path.match(re))) { fn = f; break; }
   if (!fn) { fn = 'notFound'; m = []; }
+  const inCk = fn === 'cartView' && S.cart.lines.length > 0 && !pendingCheckout(S.user.id);
+  document.body.classList.toggle('pp-in-checkout', inCk);
+  if (!inCk) destroyCkMiniMap();
   const run = () => { try { const out = V[fn](m[1] ? decodeURIComponent(m[1]) : null, params); main.innerHTML = out.html; out.after && out.after(); window.PapalitaMotion?.refresh(main); main.focus({ preventScroll: true }); window.scrollTo(0, out.keep ? scrollY : 0); }
     catch (e) { console.error(e); main.innerHTML = `<div class="view">${emptyState('help', 'Something went wrong', 'We could not load this screen. Please try again.', 'Try again', 'reload')}</div>`; } updateChrome(); };
   first = false; run();
@@ -370,19 +402,37 @@ const fillPopular = () => {
 const foodVisual = () => {
   const seen = new Set();
   const rounds = [];
+  const takePhoto = image => {
+    const url = window.photoUrl(image);
+    if (!url || seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  };
   for (const rest of RS) {
     let round = 0;
     for (const item of rest.items) {
-      if (!item.available) continue;
-      const url = window.photoUrl(item.img);
-      if (!url || seen.has(url)) continue;
-      seen.add(url);
-      (rounds[round++] ??= []).push({item, rest});
+      if (!item.available || !takePhoto(item.img)) continue;
+      (rounds[round++] ??= []).push({image: item.img, title: item.name, store: rest.name});
     }
   }
   const choices = rounds.flat();
+  // A slide showcases a photo. Stock and opening hours are checked when ordering.
+  if (choices.length < 2) {
+    for (const rest of RS) {
+      for (const item of rest.items) {
+        if (!takePhoto(item.img)) continue;
+        choices.push({image: item.img, title: item.name, store: rest.name});
+      }
+    }
+  }
+  if (choices.length < 2) {
+    for (const rest of RS) {
+      const image = rest.cover || rest.logo_url;
+      if (takePhoto(image)) choices.push({image, title: rest.name});
+    }
+  }
   if (!choices.length) return `<div class="pp-hero-logo"><img src="images/papalita_mark_color.png" alt="Papalita"></div>`;
-  return `<div class="pp-food-slides" data-food-slideshow aria-label="Food from the Papalita menu">${choices.map(({item,rest},i)=>`<div class="pp-food-slide ${i===0?'pp-slide-active':''}" data-food-slide aria-hidden="${i!==0}" ${i?'inert':''}>${photo(item.img,`${item.name} from ${rest.name}`,{eager:i===0,w:780})}<div class="pp-food-caption"><b>${esc(item.name)}</b><small>${esc(rest.name)}</small></div></div>`).join('')}${choices.length>1?`<div class="pp-food-controls" aria-label="Food photos">${choices.map(({item},i)=>`<button type="button" data-slide-index="${i}" aria-label="Show ${esc(item.name)}" aria-pressed="${i===0}"></button>`).join('')}</div>`:''}</div>`;
+  return `<div class="pp-food-slides" data-food-slideshow aria-label="Photos from local Papalita stores">${choices.map(({image,title,store},i)=>`<div class="pp-food-slide ${i===0?'pp-slide-active':''}" data-food-slide aria-hidden="${i!==0}" ${i?'inert':''}>${photo(image,store ? title + ' from ' + store : title,{eager:i===0,w:780})}<div class="pp-food-caption"><b>${esc(title)}</b>${store ? `<small>${esc(store)}</small>` : ''}</div></div>`).join('')}${choices.length>1?`<div class="pp-food-controls" aria-label="Slideshow photos">${choices.map(({title},i)=>`<button type="button" data-slide-index="${i}" aria-label="Show ${esc(title)}" aria-pressed="${i===0}"></button>`).join('')}</div>`:''}</div>`;
 };
 const voucherMoney = n => Number.isInteger(n) ? '₱' + n.toLocaleString('en-PH') : peso(n);
 const voucherTitle = promo => promo.type==='ship'?'Free delivery':promo.type==='percent'?`${promo.value}% off your order`:`${voucherMoney(promo.value)} off your order`;
@@ -455,6 +505,37 @@ function watchHomeVoucher(){
   },1000),setInterval(refresh,60000));
 }
 const customerFooter = () => `<footer class="pp-customer-footer"><span>Papalita · Good Food, Good Mood.</span><nav aria-label="Footer"><button type="button" data-a="about-papalita">About</button><a href="#/support">Contact</a><button type="button" data-papalita-legal>Terms & Privacy</button></nav></footer>`;
+function orderAgainSection() {
+  const dismissed = new Set((S.dismissedAgain || []).map(String));
+  const past = myOrders()
+    .filter(o => o.status === 'completed' && !dismissed.has(String(o.id)) && R(o.rid))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 4);
+  if (!past.length) return '';
+  return `<div class="sec" aria-label="Order again">
+    <div class="sec-h"><h2>Order again</h2><a class="link gl" href="#/orders?t=history">History ${ic('arrow',16)}</a></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">
+      ${past.map(o => {
+        const store = R(o.rid) || { name: 'Store' };
+        const summary = o.items.map(l => `${l.qty}× ${l.name}`).join(', ');
+        const canReorder = isOpen(store) && o.items.some(l => ITEM(l.itemId)?.item.available);
+        return `<article class="panel" style="margin:0;display:flex;flex-direction:column;gap:10px">
+          <div class="row sp" style="align-items:flex-start;gap:10px">
+            <div class="grow" style="min-width:0">
+              <b>${esc(store.name)}</b>
+              <p class="mu sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(summary || 'Previous order')}</p>
+            </div>
+            <button type="button" class="ib" data-a="hideagain" data-id="${esc(o.id)}" aria-label="Remove ${esc(store.name)} order from Order Again" style="width:32px;height:32px;flex:none">${ic('x',16)}</button>
+          </div>
+          <div class="row sp">
+            <b>${peso(o.total)}</b>
+            <button type="button" class="btn ${canReorder ? 'p' : 's'} sm" data-a="reorder" data-id="${esc(o.id)}">Reorder</button>
+          </div>
+        </article>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
 V.home = () => {
   const act = myOrders().find(isCurrent);
   return {html:`<section class="view pp-customer-home">
@@ -474,6 +555,7 @@ V.home = () => {
     <div class="search pp-home-search" id="hs"><div class="sbox">${ic('search',21)}<input id="q" type="search" placeholder="Search food or stores" aria-label="Search food or stores" aria-controls="sg" autocomplete="off"><button class="ib" data-a="clearq" aria-label="Clear search" hidden>${ic('x',18)}</button><button class="ib" data-a="filters" aria-label="Search filters">${ic('sliders',19)}</button></div><div id="sg"></div></div>
     ${CATS.length?`<div class="pp-categories" role="group" aria-label="Menu categories"><button class="chipc on" data-a="hcat" data-id="all" aria-pressed="true">${ic('grid',16)}All food</button>${CATS.map(c=>`<button class="chipc" data-a="hcat" data-id="${esc(c.id)}" aria-pressed="false">${esc(c.name)}</button>`).join('')}</div>`:''}
     ${act?`<a class="mint row" href="#/track/${esc(act.id)}" style="margin-top:18px">${ic(orderStatus.mode(act)==='pickup'?'store':'orders',24)}<span class="grow"><b>Your order</b><br><span class="sm mu">${esc(R(act.rid)?.name || 'Store')} · ${esc(orderStatus.copy(act)[0])}</span></span>${ic('chev',18)}</a>`:''}
+    ${orderAgainSection()}
     <div class="sec"><div class="sec-h"><h2>Stores near you</h2><button class="link gl" data-a="qa" data-id="rests">See all ${ic('arrow',16)}</button></div><div class="store-swipe" id="cur" aria-label="Stores near you"></div></div>
     <div class="sec"><div class="sec-h"><h2>On the menu</h2><button class="link gl" data-a="qa" data-id="order">See all ${ic('arrow',16)}</button></div><div class="chips popular-chips" role="group" aria-label="Filter menu"><button class="chip on" data-a="pcat" data-id="all" aria-pressed="true">All food</button>${CATS.map(c=>`<button class="chip" data-a="pcat" data-id="${esc(c.id)}" aria-pressed="false">${esc(c.name)}</button>`).join('')}</div><div class="popular-grid" id="popular-dishes"></div></div>
     ${RS.some(r=>r.catering)?`<a class="mint row home-promo-card" href="#/catering">${ic('box',24)}<span class="grow"><b>Bring everyone to the table.</b><br><span class="sm mu">Ask participating stores about catering.</span></span>${ic('arrow',19)}</a>`:''}
@@ -495,7 +577,7 @@ function authLayout() {
 
 function suggestions(q) {
   q = q.trim().toLowerCase(); if (!q) return ''; const has = s => s.toLowerCase().includes(q), out = [];
-  CATS.filter(c => has(c.name)).slice(0, 2).forEach(c => out.push(`<button data-a="sugg" data-t="cat" data-id="${c.id}">${photo(c.img, '', { w: 100 })}<span><b>${esc(c.name)}</b><br><span class="sm mu">Cuisine</span></span></button>`));
+  CATS.filter(c => has(c.name)).slice(0, 2).forEach(c => out.push(`<button data-a="sugg" data-t="cat" data-id="${esc(c.id)}">${photo(c.img, '', { w: 100 })}<span><b>${esc(c.name)}</b><br><span class="sm mu">Cuisine</span></span></button>`));
   const stores = groupStores(RS.filter(r => has(r.name) || has(r.kind)));
   [...stores.open,...stores.unavailable].slice(0, 3).forEach(r => out.push(`<button data-a="sugg" data-t="rest" data-id="${r.id}">${photo(r.cover, '', { w: 100 })}<span><b>${esc(r.name)}</b><br><span class="sm mu">${esc(storeAvailabilityLabel(r))} · ${esc(r.kind)}</span></span></button>`));
   ALL().filter(x => isOpen(x.rest) && (has(x.item.name) || has(x.item.desc))).slice(0, 4).forEach(x => out.push(`<button data-a="sugg" data-t="item" data-id="${x.item.id}">${photo(x.item.img, '', { w: 100 })}<span><b>${esc(x.item.name)}</b><br><span class="sm mu">${esc(x.rest.name)} · ${peso(x.item.price)}</span></span></button>`));
@@ -562,11 +644,14 @@ function instructionPlaceholder(item, rest) {
 /* ---------- item sheet ---------- */
 function openItem(id, editKey) {
   const { item, rest } = ITEM(id), ed = editKey && S.cart.lines.find(l => l.key === editKey), st = { sel: ed ? JSON.parse(JSON.stringify(ed.sel)) : defSel(item), qty: ed ? ed.qty : 1, note: ed ? ed.note : '' };
-  const el = openSheet(`<div style="margin-top:0">${photo(item.img, `${item.name} from ${rest.name}`, { ar: '16/10', w: 900, eager: 1 })}</div><div class="pd"><div class="row sp"><h2 style="font-size:24px">${esc(item.name)}</h2><b style="font-size:20px">${peso(item.price)}</b></div><p class="mu" style="margin:6px 0 10px">${esc(item.desc)}</p><div class="row g sm"><span class="mu">${esc(rest.name)}</span></div></div>
-  <form class="pd" style="padding-top:0" novalidate>${item.opts.map(g => `<fieldset style="border:0;padding:0;margin:14px 0 0"><legend style="font-weight:800;margin-bottom:8px">${esc(g.label)} ${g.req ? '<span class="status n">Required</span>' : '<span class="mu sm">Optional</span>'}</legend>${g.ch.map(c => `<label class="opt"><input type="${g.type === 'radio' ? 'radio' : 'checkbox'}" name="${esc(g.id)}" value="${esc(c.n)}" ${(st.sel[g.id] || []).includes(c.n) ? 'checked' : ''}><span class="grow">${esc(c.n)}</span><span class="mu">${c.p ? '+' + peso(c.p) : 'Free'}</span></label>`).join('')}</fieldset>`).join('')}
+  const el = openSheet(`<div style="margin-top:0">${photo(item.img, `${item.name} from ${rest.name}`, { ar: '16/10', w: 900, eager: 1 })}</div><div class="pd"><div class="row sp"><h2 style="font-size:24px">${esc(item.name)}</h2><b style="font-size:20px" data-size-price>${peso(item.price)}</b></div><p class="mu" style="margin:6px 0 10px">${esc(item.desc)}</p><div class="row g sm"><span class="mu">${esc(rest.name)}</span></div></div>
+  <form class="pd" style="padding-top:0" novalidate>${item.opts.map(g => `<fieldset style="border:0;padding:0;margin:14px 0 0"><legend style="font-weight:800;margin-bottom:8px">${esc(g.label)} ${g.req ? '<span class="status n">Required</span>' : '<span class="mu sm">Optional</span>'}</legend>${g.ch.map(c => `<label class="opt"><input type="${g.type === 'radio' ? 'radio' : 'checkbox'}" name="${esc(g.id)}" value="${esc(c.n)}" ${(st.sel[g.id] || []).includes(c.n) ? 'checked' : ''}><span class="grow">${esc(c.n)}</span><span class="mu">${isSizeChoice(g) ? peso(Number(item.price) + Number(c.p || 0)) : c.p ? '+' + peso(c.p) : 'Free'}</span></label>`).join('')}</fieldset>`).join('')}
   <div class="field" style="margin-top:16px"><label for="note">Special instructions</label><textarea class="in" id="note" maxlength="200" placeholder="${esc(instructionPlaceholder(item, rest))}">${esc(st.note)}</textarea></div></form>
   <div class="sticky-foot row"><div class="qty" role="group" aria-label="Quantity"><button data-sa="dec" aria-label="Decrease quantity">${ic('minus', 18)}</button><b data-qty aria-live="polite">${st.qty}</b><button data-sa="inc" aria-label="Increase quantity">${ic('plus', 18)}</button></div><button class="btn p grow" data-sa="add" ${item.available ? '' : 'disabled'}><span data-tot></span></button></div>`, { label: item.name });
-  const upd = () => { const f = $('form', el); st.sel = {}; item.opts.forEach(g => { st.sel[g.id] = $$(`input[name=${g.id}]:checked`, f).map(i => i.value); }); st.note = $('#note', el).value.trim(); $('[data-qty]', el).textContent = st.qty;
+  const upd = () => { const f = $('form', el); st.sel = {}; item.opts.forEach(g => { const gid = window.CSS?.escape ? CSS.escape(String(g.id)) : String(g.id).replace(/["\\]/g, '\\$&'); st.sel[g.id] = $$(`input[name="${gid}"]:checked`, f).map(i => i.value); }); st.note = $('#note', el).value.trim(); $('[data-qty]', el).textContent = st.qty;
+    const size = item.opts.find(isSizeChoice);
+    const choice = size?.ch.find(c => c.n === st.sel[size.id]?.[0]);
+    $('[data-size-price]', el).textContent = peso(Number(item.price) + Number(choice?.p || 0));
     $('[data-tot]', el).textContent = `${ed ? 'Update' : 'Add to cart'} · ${peso(unitPrice(item, st.sel) * st.qty)}`; };
   el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
   el.addEventListener('click', e => { const b = e.target.closest('[data-sa]'); if (!b) return; const a = b.dataset.sa;
@@ -577,11 +662,87 @@ function openItem(id, editKey) {
 /* ---------- cart ---------- */
 const sumHTML = c => `<div class="sum"><div class="r"><span>Subtotal</span><span>${peso(c.sub)}</span></div>${orderStatus.mode(c) === 'pickup' ? '' : `<div class="r"><span>Delivery fee</span><span>${c.promo && !c.perr && c.promo.type === 'ship' ? `<s class="mu">${peso(c.fee)}</s> <b class="ok">Free</b>` : c.fee==null?'Not supplied':peso(c.fee)}</span></div>`}
   ${c.disc && c.promo?.type !== 'ship' ? `<div class="r ok"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><span>−${peso(c.disc)}</span></div>` : ''}${c.tip ? `<div class="r"><span>Rider tip</span><span>${peso(c.tip)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${peso(c.total)}</span></div><p class="mu sm" style="margin-top:6px">Check tax details with the store.</p></div>`;
-const promoBox = c => `<section class="panel pp-voucher-panel" aria-labelledby="pp-checkout-vouchers">
-  <div class="row sp wrap"><div><h3 id="pp-checkout-vouchers">Vouchers</h3><p class="mu sm">One voucher per checkout.</p></div>
-  <button type="button" class="btn s sm" data-a="choosevoucher">${ic('ticket',17)}${S.promo?'Change voucher':'Choose voucher'}</button></div>
-  ${S.promo?`<div class="row sp wrap pp-selected-voucher"><div><b>${esc(S.promo)}</b><p class="${c.perr?'err':'ok sm'}">${esc(c.perr||`You save ${peso(c.disc)}.`)}</p></div><button type="button" class="btn o sm" data-a="rmpromo">Remove voucher</button></div>`:''}
-</section>`;
+const CK_LEAFLET_BASE = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
+let ckLeafletPromise = null, ckMiniMap = null, ckMiniMapHost = null;
+function loadCkLeaflet() {
+  if (window.L?.map) return Promise.resolve(window.L);
+  if (ckLeafletPromise) return ckLeafletPromise;
+  const link = Object.assign(document.createElement('link'), {
+    rel: 'stylesheet', href: CK_LEAFLET_BASE + 'leaflet.css',
+    integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossOrigin: 'anonymous'
+  });
+  const script = Object.assign(document.createElement('script'), {
+    src: CK_LEAFLET_BASE + 'leaflet.js',
+    integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossOrigin: 'anonymous'
+  });
+  ckLeafletPromise = Promise.all([link, script].map(node => new Promise((resolve, reject) => {
+    node.onload = resolve;
+    node.onerror = () => reject(Error('Map preview unavailable.'));
+    document.head.append(node);
+  }))).then(() => window.L).catch(err => {
+    link.remove(); script.remove(); ckLeafletPromise = null; throw err;
+  });
+  return ckLeafletPromise;
+}
+function destroyCkMiniMap() {
+  if (ckMiniMap) { try { ckMiniMap.remove(); } catch {} ckMiniMap = null; }
+  ckMiniMapHost = null;
+}
+function isValidLatLngPair(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+function mountCkMiniMap() {
+  const host = $('#ck-minimap');
+  if (!host) { destroyCkMiniMap(); return; }
+  const a = checkoutAddress();
+  const pin = confirmedPin(a) || phonePin;
+  const center = deliveryConfig?.center;
+  const hasPin = Array.isArray(pin) && pin.length === 2 && isValidLatLngPair(pin[1], pin[0]);
+  const hasCenter = Array.isArray(center) && center.length === 2 && isValidLatLngPair(center[0], center[1]);
+  const target = hasPin ? [pin[1], pin[0]] : hasCenter ? [center[0], center[1]] : null;
+  if (!target) { destroyCkMiniMap(); return; }
+  destroyCkMiniMap();
+  loadCkLeaflet().then(L => {
+    if (!host.isConnected || $('#ck-minimap') !== host || CK.fulfillment !== 'delivery') return;
+    destroyCkMiniMap();
+    ckMiniMapHost = host;
+    host.classList.add('is-live');
+    ckMiniMap = L.map(host, {
+      center: target, zoom: hasPin ? 16 : 14,
+      zoomControl: false, attributionControl: false,
+      dragging: false, touchZoom: false, scrollWheelZoom: false,
+      doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false
+    });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, crossOrigin: true
+    }).addTo(ckMiniMap);
+    requestAnimationFrame(() => { try { ckMiniMap?.invalidateSize(false); } catch {} });
+  }).catch(() => { /* Keep styled fallback grid */ });
+}
+const promoBox = (c, barangay) => {
+  const allActive = activeVouchers();
+  const usableCount = allActive.filter(p => !calc(S.cart, p.code, barangay).perr).length;
+  const promoObj = S.promo ? (allActive.find(p => p.code === S.promo) || c.promo) : null;
+  const title = S.promo ? (promoObj ? voucherTitle(promoObj) : S.promo) : 'Select a voucher';
+  const sub = S.promo
+    ? (c.perr || `You save ${peso(c.disc)}`)
+    : usableCount ? `${usableCount} available for this order` : allActive.length ? 'Check available vouchers' : 'Tap to enter a voucher code';
+  const subCls = S.promo ? (c.perr ? 'ck-v-err' : 'ck-v-save') : 'ck-v-sub';
+  return `<section class="ck-card ck-voucher-card" aria-labelledby="pp-checkout-vouchers">
+    <button type="button" class="ck-voucher-row" data-a="choosevoucher" id="pp-checkout-vouchers">
+      <span class="ck-voucher-ic" aria-hidden="true">${ic('ticket', 20)}<small>Voucher</small></span>
+      <span class="ck-voucher-copy">
+        <b class="ck-v-title">${esc(title)}</b>
+        <small class="${subCls}">${esc(sub)}</small>
+      </span>
+      <span class="ck-v-btn" aria-hidden="true">${S.promo ? 'Change' : 'Select'}</span>
+    </button>
+    ${S.promo ? `<div class="ck-voucher-foot">
+      <span class="ck-code-chip">${ic('ticket', 13)}${esc(S.promo)}</span>
+      <button type="button" class="ck-link-rm" data-a="rmpromo">Remove</button>
+    </div>` : ''}
+  </section>`;
+};
 function voucherOptions(){
   const vouchers=activeVouchers();
   return vouchers.length?vouchers.map(p=>{
@@ -602,42 +763,205 @@ async function chooseVoucher(){
 }
 function renderVoucherCheckout(focusVoucher=true){
   const phone=$('#cp')?.value, note=$('#di')?.value, position=scrollY;
+  if(phone!=null)CK.phone=phone;
+  if(note!=null)CK.note=note;
   render();
   if(phone!=null&&$('#cp'))$('#cp').value=phone;
   if(note!=null&&$('#di'))$('#di').value=note;
   if(focusVoucher) $('[data-a=choosevoucher]')?.focus({preventScroll:true});
   window.scrollTo(0,position);
 }
+const ckPinSvg = `<svg class="ck-map-pin" viewBox="0 0 36 46" width="32" height="41" aria-hidden="true">
+  <ellipse cx="18" cy="43" rx="7" ry="2.6" fill="rgba(0,0,0,.22)"/>
+  <path d="M18 42S4 27 4 17a14 14 0 1 1 28 0c0 10-14 25-14 25z" fill="#e53935" stroke="#fff" stroke-width="2.5"/>
+  <circle cx="18" cy="17" r="5.2" fill="#fff"/>
+</svg>`;
 V.cartView = () => {
   if (pendingCheckout(S.user.id)) return {html: `<section class="view">${pageHead('Order review')}
     <div class="panel"><h2>Check your order</h2><p class="mu" style="margin:8px 0 16px">We could not confirm your previous checkout. Retrying sends the same order request and returns the original order if it was already saved.</p>
-    <button class="btn p" id="place" data-a="place">Retry checkout</button></div></section>`};
-  const c = calc();
+    <div class="row wrap" style="gap:10px"><button class="btn p" id="place" data-a="place"><span>Retry checkout</span></button><button class="btn o" type="button" data-a="dismiss-pending">Start fresh</button></div></div></section>`};
+  const a = checkoutAddress(); if (a) CK.addr = a.id;
+  const barangay = addressBarangay(a);
+  const c = calc(S.cart, S.promo, barangay);
   if (!S.cart.lines.length) return { html: `<section class="view">${pageHead('Your cart')}${emptyState('cart', 'Your cart is empty', 'Add something delicious and it will show up here.', 'Browse food', 'browse')}</section>` };
-  const a = checkoutAddress(); if (a) CK.addr = a.id; const r=c.r;
-  const pl = payLabel(), tip = CK.tip || 0; const fee = c.promo && !c.perr && c.promo.type === 'ship' ? `<s class="mu">${peso(c.fee)}</s> <b class="gl">Free</b>` : c.feeKnown?peso(c.fee):deliveryConfig?.enabled?'Awaiting quote':deliveryConfig?'Not configured':'Loading…';
-  return { after:()=>void prepareDeliveryPricing(), html: `<section class="view pp-cart-view" style="max-width:640px;margin:0 auto"><div class="rv-h"><button class="ib w" data-a="back" aria-label="Go back">${ic('back')}</button><h1>ORDER REVIEW</h1><span style="width:44px"></span></div>
-  <div class="rv-lab"><span>Order type</span></div><div class="chips"><button class="chip ${CK.fulfillment === 'delivery' ? 'on' : ''}" data-a="fulfillment" data-v="delivery">Delivery</button><button class="chip ${CK.fulfillment === 'pickup' ? 'on' : ''}" data-a="fulfillment" data-v="pickup">Pickup at store</button></div><div class="rv-lab"><span>${CK.fulfillment === 'pickup' ? 'Pickup locations' : 'Delivery address'}</span>${CK.fulfillment === 'pickup' ? '' : '<button data-a="addrpick">EDIT</button>'}</div>
-  ${CK.fulfillment === 'pickup' ? `<div class="panel">${c.groups.map(g => `<p><b>${esc(g.rest?.name || 'Store')}</b><br>${esc(g.rest?.addr || 'Contact the store for pickup location')}</p>`).join('')}</div>` : `<div class="row" style="gap:14px"><span class="pbtn" style="width:56px;height:56px;background:#fff;color:var(--ink);box-shadow:var(--sh)">${ic('pin', 22)}</span><div class="grow">${a ? `<b style="font-size:20px">${esc(a.label)}</b> ${a.def ? '<span class="status n" style="letter-spacing:.06em">PRIMARY</span>' : ''}<p class="mu">${esc(a.line)} • ${esc(a.city)}${a.landmark ? '<br>Landmark: ' + esc(a.landmark) : ''}</p>` : `<b>No address yet</b><p class="mu">Add where we should deliver.</p>`}</div></div>`}
-  ${c.pickup?'':quotePanel(a)}
-  <div class="field" style="margin-top:14px"><label for="cp">Contact number</label><input class="in" id="cp" inputmode="tel" value="${esc(S.user.phone || '')}" placeholder="09XXXXXXXXX" autocomplete="tel"><p class="err" id="cpe"></p></div>
-  <div class="mint row" style="margin-top:6px">${ic('clock',22)}<p class="sm">${CK.fulfillment === 'pickup' ? 'We’ll let you know when your order is ready to collect.' : 'The store confirms preparation and delivery timing after accepting your order.'}</p></div>
-  <div class="rv-lab"><span>Your selection · ${c.groups.length} store(s)</span><button data-a="browse">ADD ITEMS</button></div>
-  ${c.groups.map(g => `<h3 style="margin:16px 0 6px;color:var(--gc,#087F32)">${esc(g.rest?.name || 'Store')} · ${peso(g.sub)}</h3>${g.lines.map(l => `<div class="row pp-cart-line" style="gap:16px;align-items:flex-start;padding:8px 0">${photo(l.img, l.name, { ar: '1', w: 240 }).replace('class="ph', 'style="width:100px;border-radius:18px;flex:none" class="ph')}<div class="grow"><div class="row sp" style="align-items:flex-start"><h3 style="font-size:19px">${esc(l.name)}</h3><b style="font-size:19px">${peso(l.unit * l.qty)}</b></div><p class="mu sm">${esc(selText(l)) || 'Standard'}${l.note ? ' · “' + esc(l.note) + '”' : ''}</p>
-  <div class="row sp" style="margin-top:10px"><div class="qty mintq"><button data-a="qty" data-k="${l.key}" data-d="-1" aria-label="Decrease ${esc(l.name)}">${ic('minus', 16)}</button><b>${l.qty}</b><button data-a="qty" data-k="${l.key}" data-d="1" aria-label="Increase ${esc(l.name)}">${ic('plus', 16)}</button></div><span><button class="rm" data-a="editline" data-k="${l.key}" data-id="${l.itemId}" style="color:var(--mu)">EDIT</button> <button class="rm" data-a="rmline" data-k="${l.key}" aria-label="Remove ${esc(l.name)}">REMOVE</button></span></div></div></div>`).join('')}`).join('')}
-  <div class="rv-lab"><span>Payment method</span><button data-a="paypick">CHANGE</button></div>
-  <div class="mint row" style="gap:14px"><span class="paybadge">${ic('card', 22)}</span><div class="grow"><b style="font-size:18px">${esc(pl[0])}</b><div class="lab" style="font-size:12px">${esc(pl[1])}</div></div><span class="tick">${ic('check', 16)}</span></div>
-  <div class="field" style="margin-top:14px"><label for="di">Instructions (optional)</label><textarea class="in" id="di" maxlength="200" placeholder="Gate color, landmarks, leave at lobby…"></textarea></div>
-  ${CK.fulfillment === 'pickup' ? '' : `<div class="rv-lab" style="margin-top:24px"><span>Tip your rider</span><span class="sm mu" style="letter-spacing:0;text-transform:none;font-weight:600">Optional</span></div><div class="chips">${[0, 20, 30, 50, 100].map(v => `<button class="chip ${tip === v ? 'on' : ''}" data-a="tip" data-v="${v}" aria-pressed="${tip === v}">${v ? peso(v) : 'No tip'}</button>`).join('')}</div>`}
-  <div style="margin-top:14px">${promoBox(c)}</div>
-  <div class="sum" style="margin-top:18px;font-size:18px"><div class="r mu"><span>Order Subtotal</span><b style="color:var(--ink)">${peso(c.sub)}</b></div><div class="r mu"><span>${CK.fulfillment === 'pickup' ? 'Pickup Fee' : deliveryConfig?.enabled ? 'Delivery fee' : 'Delivery fee estimate'}</span><b style="color:var(--ink)">${fee}</b></div>${c.disc && c.promo?.type !== 'ship' ? `<div class="r gl"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><b>−${peso(c.disc)}</b></div>` : ''}${tip ? `<div class="r mu"><span>Rider tip</span><b style="color:var(--ink)">${peso(tip)}</b></div>` : ''}<p class="sm mu">Check tax details with the store.</p></div>
-  ${!c.feeKnown&&deliveryConfig?.enabled===false?'<p class="note" style="margin-top:15px">Delivery charges are not configured for this barangay. Choose pickup or contact the store.</p>':''}
-  ${!c.minOk ? `<p class="err" style="margin:10px 0">Some stores have not reached their minimum order amount.</p>` : ''}
-  <button class="pbar" id="place" data-a="place" data-total="${c.total+tip}" ${c.minOk&&c.feeKnown&&!c.perr?'':'disabled'}><span>Place Order</span><i></i><b>${c.feeKnown?peso(c.total+tip):'Fee unavailable'}</b></button>
-  <p class="mu sm" style="text-align:center;margin-top:12px;letter-spacing:.04em">TAPPING PLACE ORDER CONFIRMS YOUR ACCEPTANCE OF TERMS</p><p style="text-align:center;margin-top:8px"><span class="sm mu">Orders are submitted securely to Papalita. Cash payment only.</span></p></section>` }; };
+  const pl = payLabel(), tip = CK.tip || 0;
+  const q = !c.pickup && deliveryConfig?.enabled ? activeDeliveryQuote(a) : null;
+  const area = !c.pickup && deliveryConfig?.enabled ? deliveryConfig.areas.find(x => x.id === a?.areaId && x.barangay === barangay) : null;
+  const pin = !c.pickup ? confirmedPin(a) : null;
+  const quoteRoadKm = q ? [...q.byStore.values()].map(({details:d}) => d?.source === 'fixed_area' ? null : (d?.road_m || 0) / 1000).filter(v => v !== null) : [];
+  const distText = quoteRoadKm.length === 1 ? `${quoteRoadKm[0].toFixed(2)} km by road` : quoteRoadKm.length > 1 ? `${quoteRoadKm.length} stores quoted` : 'Timing confirmed by store';
+  const feeDisplay = c.promo && !c.perr && c.promo.type === 'ship'
+    ? `<s class="mu">${peso(c.fee)}</s> <b class="ck-free">Free</b>`
+    : c.feeKnown ? peso(c.fee) : deliveryConfig?.enabled ? 'Awaiting quote' : deliveryConfig ? 'Not configured' : 'Loading…';
+  const canPlace = c.minOk && c.feeKnown && !c.perr;
+  const totalText = c.feeKnown ? peso(c.total + tip) : 'Fee unavailable';
+  const mapTapAction = area ? 'delivery-pin' : a ? 'addrform' : 'addrpick';
+  const mapTapAttr = area ? '' : a ? ` data-id="${esc(a.id)}"` : '';
+  const mapChipText = pin ? 'Pin set · Tap to move' : area ? 'Tap to set map pin' : 'Choose address';
+  const phoneVal = CK.phone ?? S.user.phone ?? '';
+  const noteVal = CK.note ?? '';
+  return {
+    after: () => { mountCkMiniMap(); void prepareDeliveryPricing(); },
+    html: `<section class="view pp-cart-view ck-page">
+      <header class="ck-head">
+        <button type="button" class="ck-back" data-a="back" aria-label="Go back">${ic('back', 20)}</button>
+        <h1>Checkout</h1>
+        <button type="button" class="ck-clear" data-a="clearcart">Clear</button>
+      </header>
+
+      <div class="ck-seg" role="tablist" aria-label="Order type">
+        <button type="button" role="tab" aria-selected="${!c.pickup}" class="${!c.pickup ? 'on' : ''}" data-a="fulfillment" data-v="delivery">${ic('bike', 17)}<span>Delivery</span></button>
+        <button type="button" role="tab" aria-selected="${c.pickup}" class="${c.pickup ? 'on' : ''}" data-a="fulfillment" data-v="pickup">${ic('store', 17)}<span>Self pick-up</span></button>
+      </div>
+
+      ${c.pickup ? `
+      <div class="ck-card ck-pickup-card">
+        <div class="ck-addr-meta">
+          <span class="ck-dot-ok">${ic('clock', 15)}</span>
+          <b>Self pick-up</b><span class="mu">· Ready notification from store</span>
+        </div>
+        <div class="ck-divider"></div>
+        ${c.groups.map(g => `<div class="ck-pickup-row">
+          <span class="ck-pickup-ic">${ic('store', 18)}</span>
+          <div class="grow">
+            <b>${esc(g.rest?.name || 'Store')}</b>
+            <p class="mu sm">${esc(g.rest?.addr || 'Contact the store for pickup location')}</p>
+          </div>
+        </div>`).join('')}
+      </div>` : `
+      <div class="ck-card ck-addr-card">
+        <div class="ck-minimap-wrap">
+          <div id="ck-minimap" class="ck-minimap" aria-hidden="true"></div>
+          ${ckPinSvg}
+          <button type="button" class="ck-map-tap" data-a="${mapTapAction}"${mapTapAttr} aria-label="${esc(mapChipText)}"></button>
+          <span class="ck-pin-chip">${ic('pin', 12)}${esc(mapChipText)}</span>
+        </div>
+        <div class="ck-addr-body">
+          <div class="ck-addr-meta">
+            <b>Delivery</b><span class="mu">· ${esc(distText)}</span>
+          </div>
+          <div class="ck-divider"></div>
+          <div class="ck-addr-row">
+            <div class="grow ck-addr-text">
+              ${a ? `<div class="ck-addr-title"><b>${esc(a.label)}</b>${a.def ? '<span class="ck-badge-sm">Primary</span>' : ''}</div>
+                <p class="mu sm">${esc(a.line)}, ${esc(a.city)}${a.landmark ? ' · ' + esc(a.landmark) : ''}</p>`
+              : `<b>Add delivery address</b><p class="mu sm">Choose where your order should be delivered.</p>`}
+            </div>
+            <button type="button" class="ck-change" data-a="addrpick">${a ? 'Change' : 'Add'} ${ic('chev', 15)}</button>
+          </div>
+          ${quotePanel(a)}
+        </div>
+      </div>`}
+
+      ${c.groups.map(g => {
+        const minAmt = Number(g.rest?.min || 0);
+        const minShort = !c.pickup && minAmt > 0 && g.sub < minAmt ? minAmt - g.sub : 0;
+        const logoSrc = g.rest?.logo_url || g.rest?.cover || '';
+        return `<div class="ck-card ck-store-card">
+          <div class="ck-store-head">
+            <div class="ck-store-id">
+              ${logoSrc ? photo(logoSrc, g.rest?.name || 'Store', { ar: '1', w: 96, cls: 'ck-store-ph' }) : `<span class="ck-store-ph ck-store-fallback">${ic('store', 16)}</span>`}
+              <div class="grow">
+                <b>${esc(g.rest?.name || 'Store')}</b>
+                ${minShort > 0 ? `<small class="ck-min-warn">Min. order ${peso(minAmt)} · add ${peso(minShort)} more</small>` : ''}
+              </div>
+            </div>
+            <button type="button" class="ck-change" data-a="${g.rest ? 'rest' : 'browse'}"${g.rest ? ` data-id="${esc(g.rest.id)}"` : ''}>Add items ${ic('chev', 15)}</button>
+          </div>
+          <div class="ck-items">
+            ${g.lines.map(l => `<div class="ck-item">
+              ${photo(l.img, l.name, { ar: '1', w: 180, cls: 'ck-item-ph' })}
+              <div class="grow ck-item-body">
+                <div class="ck-item-top">
+                  <b>${esc(l.name)}</b>
+                  <b class="ck-item-price">${peso(l.unit * l.qty)}</b>
+                </div>
+                <p class="mu sm ck-item-sub">${esc(selText(l) || 'Standard')}${l.note ? ' · “' + esc(l.note) + '”' : ''}</p>
+                <div class="ck-item-acts">
+                  <div class="ck-qty" role="group" aria-label="Quantity for ${esc(l.name)}">
+                    <button type="button" data-a="qty" data-k="${esc(l.key)}" data-d="-1" aria-label="Decrease ${esc(l.name)}">${ic('minus', 14)}</button>
+                    <span>${l.qty}</span>
+                    <button type="button" data-a="qty" data-k="${esc(l.key)}" data-d="1" aria-label="Increase ${esc(l.name)}">${ic('plus', 14)}</button>
+                  </div>
+                  <div class="ck-item-links">
+                    <button type="button" data-a="editline" data-k="${esc(l.key)}" data-id="${esc(l.itemId)}">Edit</button>
+                    <button type="button" class="rm" data-a="rmline" data-k="${esc(l.key)}" aria-label="Remove ${esc(l.name)}">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>`).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+
+      ${promoBox(c, barangay)}
+
+      <div class="ck-section">
+        <span class="ck-label">Payment method</span>
+        <button type="button" class="ck-card ck-pay-row" data-a="paypick">
+          <span class="ck-pay-ic">${ic('card', 20)}</span>
+          <span class="grow ck-pay-copy">
+            <b>${esc(pl[0])}</b>
+            <small>${esc(pl[1])}</small>
+          </span>
+          <span class="ck-change">Change ${ic('chev', 15)}</span>
+        </button>
+      </div>
+
+      <div class="ck-card ck-details-card">
+        <div class="ck-input-row">
+          <label for="cp">Contact number</label>
+          <input class="ck-in" id="cp" inputmode="tel" value="${esc(phoneVal)}" placeholder="09XXXXXXXXX" autocomplete="tel">
+          <p class="err" id="cpe"></p>
+        </div>
+        <div class="ck-divider"></div>
+        <div class="ck-input-row">
+          <label for="di">${c.pickup ? 'Pickup note (optional)' : 'Delivery instructions (optional)'}</label>
+          <textarea class="ck-in ck-ta" id="di" rows="2" maxlength="200" placeholder="${c.pickup ? 'Any note for the store…' : 'Gate color, landmark, leave at lobby…'}">${esc(noteVal)}</textarea>
+        </div>
+      </div>
+
+      ${c.pickup ? '' : `<div class="ck-card ck-tip-card">
+        <div class="ck-tip-head"><b>Tip your rider</b><span class="mu sm">Optional</span></div>
+        <div class="ck-tip-chips">${[0, 20, 30, 50, 100].map(v => `<button type="button" class="ck-tip-chip ${tip === v ? 'on' : ''}" data-a="tip" data-v="${v}" aria-pressed="${tip === v}">${v ? peso(v) : 'No tip'}</button>`).join('')}</div>
+      </div>`}
+
+      <div class="ck-card ck-sum" aria-label="Order summary">
+        <div class="ck-sum-r"><span>Subtotal</span><span>${peso(c.sub)}</span></div>
+        <div class="ck-sum-r"><span>${c.pickup ? 'Pickup fee' : 'Delivery fee'}</span><span>${feeDisplay}</span></div>
+        ${c.disc && c.promo?.type !== 'ship' ? `<div class="ck-sum-r ck-sum-disc"><span>Voucher (${esc(c.promo?.code || 'Discount')})</span><span>−${peso(c.disc)}</span></div>` : ''}
+        ${tip ? `<div class="ck-sum-r"><span>Rider tip</span><span>${peso(tip)}</span></div>` : ''}
+        <div class="ck-divider"></div>
+        <div class="ck-sum-r ck-sum-tot"><span>Total</span><span>${totalText}</span></div>
+        <p class="ck-tax-note">Cash payment only · Check tax details with the store.</p>
+      </div>
+
+      ${!c.feeKnown && deliveryConfig?.enabled === false ? '<p class="ck-warn">Delivery charges are not configured for this barangay. Choose Self pick-up or contact the store.</p>' : ''}
+      ${!c.minOk ? '<p class="ck-warn ck-warn-err">Some stores have not reached their minimum order amount.</p>' : ''}
+
+      <p class="ck-terms">Tapping Place order confirms your acceptance of our terms.</p>
+
+      <div class="ck-dock">
+        <div class="ck-dock-total">
+          <small>Total</small>
+          <b>${totalText}</b>
+        </div>
+        <button type="button" class="ck-place-btn" id="place" data-a="place" data-total="${c.total + tip}" ${canPlace ? '' : 'disabled'}>
+          <span>Place order</span>
+        </button>
+      </div>
+    </section>`
+  };
+};
 
 /* ---------- checkout ---------- */
-let CK = { addr: null, pay: 'cod', det: {}, fulfillment: 'delivery', tip: 0 };
+let CK = { addr: null, pay: 'cod', det: {}, fulfillment: 'delivery', tip: 0, phone: null, note: '' };
+function resetCheckoutState() {
+  CK = { addr: null, pay: 'cod', det: {}, fulfillment: 'delivery', tip: 0, phone: null, note: '' };
+  selectedPin = null; currentDeliveryQuote = null; deliveryEstimate = null; deliveryRequest = null; deliveryMessage = '';
+  pendingAttempt = null; checkoutBusy = false;
+  destroyCkMiniMap();
+}
 let deliveryConfig, deliveryConfigRequest, phoneLocationRequest, phonePin, selectedPin;
 let currentDeliveryQuote, deliveryEstimate, deliveryRequest, deliveryMessage = '';
 const checkoutStoreIds = () => cartGroups().map(g => g.rid).sort();
@@ -657,6 +981,7 @@ async function loadDeliveryConfig() {
   if (deliveryConfig) return deliveryConfig;
   if (deliveryConfigRequest) return deliveryConfigRequest;
   deliveryConfigRequest = (async () => {
+    if (!window.PAPALITA_DB) throw Error('Delivery setup could not load. Retry.');
     const {data,error} = await window.PAPALITA_DB.rpc('papalita_delivery_checkout_config');
     if (error && !['PGRST202','42883'].includes(error.code)) throw Error('Delivery setup could not load. Retry.');
     deliveryConfig = data?.enabled === true ? data : {enabled:false};
@@ -718,27 +1043,28 @@ async function prepareDeliveryPricing() {
 }
 
 function quotePanel(a) {
-  if (!deliveryConfig) return `<p class="sm mu" role="status">${esc(deliveryMessage || 'Loading delivery pricing…')}</p>
-    ${deliveryMessage ? '<button type="button" class="btn s sm" data-a="delivery-retry">Retry delivery setup</button>' : ''}`;
+  if (!deliveryConfig) return `<div class="ck-quote"><p class="sm mu" role="status">${esc(deliveryMessage || 'Loading delivery pricing…')}</p>
+    ${deliveryMessage ? '<div class="ck-quote-acts"><button type="button" class="ck-pill-btn" data-a="delivery-retry">Retry setup</button></div>' : ''}</div>`;
   if (!deliveryConfig.enabled) return '';
   const q = activeDeliveryQuote(a), pin = confirmedPin(a);
   const area = deliveryConfig.areas.find(x => x.id === a?.areaId && x.barangay === addressBarangay(a));
   const estimateKey = JSON.stringify([S.user.id,checkoutStoreIds(),phonePin]);
   const estimated = !q && deliveryEstimate?.key === estimateKey && Number.isFinite(deliveryEstimate.total);
-  return `<section class="panel" style="margin-top:14px" aria-label="Delivery quote">
-    <h3>Delivery quote</h3>
-    <p class="sm mu">${area ? esc(area.name + ', ' + area.barangay) : 'Choose a barangay and purok or sitio to confirm your delivery area.'}</p>
-    ${estimated ? `<p class="sm mu">Phone location estimate for ${esc(deliveryEstimate.area)} · ${peso(deliveryEstimate.total)}</p>` : ''}
-    ${q ? [...q.byStore.values()].map(({store_id,details:d}) => `<p class="sm" style="margin-top:8px"><b>${esc(R(store_id)?.name || 'Store')} · ${peso(d.total_centavos/100)}</b><br>
-      ${d.source==='fixed_area'?'Fixed area rate':(d.road_m/1000).toFixed(2)+' km by road'} · Base ${peso(d.base_centavos/100)}${d.interior_centavos?' + '+peso(d.interior_centavos/100)+' interior top-up':''}${d.terrain_centavos?' + '+peso(d.terrain_centavos/100)+' upland surcharge':''}</p>`).join('') : ''}
-    <p class="sm mu" role="status" style="margin-top:8px">${esc(deliveryMessage || (pin ? 'Delivery pin selected.' : 'Add a delivery pin for a road-based quote.'))}</p>
-    <div class="row wrap" style="margin-top:8px">
-      ${a && !area ? `<button type="button" class="btn s sm" data-a="addrform" data-id="${esc(a.id)}">Confirm area</button>` : ''}
-      ${!a ? '<button type="button" class="btn s sm" data-a="addrform">Add delivery address</button>' : ''}
-      ${area ? `<button type="button" class="btn s sm" data-a="delivery-gps">Use phone location</button>
-        <button type="button" class="btn s sm" data-a="delivery-pin">Set map pin</button>
-        <button type="button" class="btn p sm" data-a="delivery-quote" ${deliveryRequest?'disabled':''}>${deliveryRequest?'Getting quote…':'Get delivery quote'}</button>` : ''}
-    </div></section>`;
+  return `<div class="ck-quote" aria-label="Delivery quote">
+    <div class="ck-quote-info">
+      <span class="ck-quote-area">${area ? esc(area.name + ', ' + area.barangay) : 'Confirm barangay & purok/sitio for delivery fee.'}</span>
+      ${estimated ? `<span class="ck-quote-est">GPS estimate (${esc(deliveryEstimate.area)}): ${peso(deliveryEstimate.total)}</span>` : ''}
+      ${q ? [...q.byStore.values()].map(({store_id,details:d}) => `<span class="ck-quote-line"><b>${esc(R(store_id)?.name || 'Store')} · ${peso(d.total_centavos/100)}</b> — ${d.source==='fixed_area'?'Fixed area rate':(d.road_m/1000).toFixed(2)+' km'} · Base ${peso(d.base_centavos/100)}${d.interior_centavos?' + '+peso(d.interior_centavos/100)+' interior':''}${d.terrain_centavos?' + '+peso(d.terrain_centavos/100)+' upland':''}</span>`).join('') : ''}
+      <span class="ck-quote-msg" role="status">${esc(deliveryMessage || (pin ? 'Pin set. Tap Get quote to lock the delivery fee.' : 'Add a pin for a road-based quote.'))}</span>
+    </div>
+    <div class="ck-quote-acts">
+      ${a && !area ? `<button type="button" class="ck-pill-btn ck-pill-dark" data-a="addrform" data-id="${esc(a.id)}">Confirm area</button>` : ''}
+      ${!a ? '<button type="button" class="ck-pill-btn ck-pill-dark" data-a="addrform">Add address</button>' : ''}
+      ${area ? `<button type="button" class="ck-pill-btn" data-a="delivery-gps">${ic('nav', 13)}GPS</button>
+        <button type="button" class="ck-pill-btn" data-a="delivery-pin">${ic('pin', 13)}Map pin</button>
+        <button type="button" class="ck-pill-btn ck-pill-dark" data-a="delivery-quote" ${deliveryRequest?'disabled':''}>${deliveryRequest?'Quoting…':'Get quote'}</button>` : ''}
+    </div>
+  </div>`;
 }
 
 async function selectDeliveryPin(fromMap, button) {
@@ -747,7 +1073,8 @@ async function selectDeliveryPin(fromMap, button) {
   button.disabled = true;
   try {
     const center = deliveryConfig.center;
-    const start = confirmedPin(address) || phonePin || [center[1],center[0]];
+    const centerPoint = Array.isArray(center) && center.length === 2 && isValidLatLngPair(center[0], center[1]) ? [center[1], center[0]] : null;
+    const start = confirmedPin(address) || phonePin || centerPoint;
     const point = fromMap ? await window.PapalitaLiveMap.pickPin(start) : await getPhonePin();
     if (!point || !S.user.in || !onCheckout() || quoteKey(checkoutAddress()) !== key) return;
     if (!fromMap) phonePin = point;
@@ -833,7 +1160,8 @@ function finishCheckout(attempt, orders) {
   S.orders.unshift(...newOrders);
   if (checkoutCartStamp() === attempt.cart) {
     S.user.phone = attempt.request.p_phone;
-    CK.tip = 0;
+    CK.tip = 0; CK.phone = null; CK.note = '';
+    selectedPin = null; currentDeliveryQuote = null; deliveryEstimate = null; deliveryMessage = '';
     S.cart = {rid:null,lines:[]};
     S.promo = null;
   }
@@ -843,7 +1171,7 @@ function finishCheckout(attempt, orders) {
   nav('/confirmation/' + orders[0].id);
   for (const order of newOrders) {
     try {
-      notify('order', `Order submitted · ${order.id}`, 'Your order was saved.');
+      notify('order', `Order submitted · ${order.id}`, 'Your order was saved.', { orderId: order.id });
       Promise.resolve(window.PAPALITA_NOTIFICATIONS?.orderPlaced(order.id)).catch(error => console.warn('[Papalita] Order phone alert:', error.message));
     } catch (error) { console.warn('[Papalita] Order phone alert:', error.message); }
   }
@@ -856,7 +1184,8 @@ async function placeOrder() {
   try {
     if (!attempt) return await submitOrder();
     btn.disabled = true;
-    btn.textContent = 'Retrying checkout…';
+    btn.classList.add('is-loading');
+    (btn.firstElementChild || btn).textContent = 'Retrying checkout…';
     const db = authDB();
     const {data: auth, error: authError} = await db.auth.getUser();
     if (authError) throw authError;
@@ -871,6 +1200,23 @@ async function placeOrder() {
       : error.message || 'Review your order and try again.');
     if (btn?.isConnected) render();
   } finally { checkoutBusy = false; }
+}
+// "Place this order?" review. Every way of closing it (Cancel, Escape, Back) resolves.
+function confirmPlaceOrder(rows) {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'ck-confirm';
+    d.setAttribute('aria-labelledby', 'ck-confirm-title');
+    d.innerHTML = `<form method="dialog"><h2 id="ck-confirm-title">Place this order?</h2>
+      <p>Please check the details before confirming.</p>
+      <dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <div class="ck-confirm-acts"><button value="no" autofocus>Cancel</button><button value="yes" class="ok">Confirm</button></div></form>`;
+    const leave = () => d.close();
+    window.addEventListener('hashchange', leave);
+    d.addEventListener('close', () => { window.removeEventListener('hashchange', leave); d.remove(); resolve(d.returnValue === 'yes'); }, { once: true });
+    document.body.append(d);
+    d.showModal();
+  });
 }
 async function submitOrder() {
   const a = checkoutAddress(), barangay = addressBarangay(a);
@@ -888,7 +1234,16 @@ async function submitOrder() {
   if (CK.pay !== 'cod') return toast('Only cash payment is available.');
   const db = window.PAPALITA_DB;
   if (!db) return toast('Supabase is unavailable. Please try again.');
-  const btn = $('#place'); btn.disabled = true; btn.firstElementChild.textContent = 'Placing orders…';
+  const btn = $('#place');
+  const reviewer = S.user.id;
+  const confirmed = await confirmPlaceOrder([
+    CK.fulfillment === 'pickup' ? ['Order type', 'Self pick-up'] : ['Deliver to', a.label],
+    ['Pay with', payLabel()[0]],
+    ['Total', peso(c.total + (CK.tip || 0))]
+  ]);
+  if (!confirmed || S.user.id !== reviewer) return;
+  if (!btn.isConnected) return toast('Checkout changed. Review your order and try again.');
+  btn.disabled = true; btn.classList.add('is-loading'); (btn.firstElementChild || btn).textContent = 'Placing order…';
   const customer = S.user.id;
   const reviewedTotal=Number(btn.dataset.total??(c.total+CK.tip)), reviewedPromo=S.promo;
   const reviewedCart = checkoutCartStamp();
@@ -958,7 +1313,7 @@ async function submitOrder() {
       if (onCheckout()) render();
     } else {
       toast(error.message || 'Order not confirmed. Try again.');
-      if (btn.isConnected) { btn.disabled = false; btn.firstElementChild.textContent = 'Place Order'; }
+      if (btn.isConnected) { btn.disabled = false; btn.classList.remove('is-loading'); (btn.firstElementChild || btn).textContent = 'Place order'; }
     }
   }
 }
@@ -1307,23 +1662,23 @@ let NT = 'all';
 V.notifications = () => { const l = myNotes().filter(n => NT === 'all' || n.type === NT), tm = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   return { html: `<section class="view" style="max-width:680px;margin:0 auto">${pageHead('Notifications', true, `<button class="btn s sm" data-a="readall" ${unread() ? '' : 'disabled'}>Mark all read</button>`)}<div class="chips" style="margin-bottom:14px">${[['all', 'All'], ['order', 'Orders'], ['promo', 'Promotions'], ['account', 'Account']].map(([k, t]) => `<button class="chip ${NT === k ? 'on' : ''}" data-a="ntab" data-v="${k}">${t}</button>`).join('')}</div>
   ${l.length ? l.map(n => `<button class="panel row" style="width:100%;text-align:left;${n.read ? '' : 'background:var(--or-s);border-color:#FFD2A8'}" data-a="nopen" data-id="${n.id}"><span class="ic" style="width:42px;height:42px;border-radius:14px;background:#fff;color:var(--or);display:grid;place-items:center;flex:none">${ic(n.type === 'order' ? 'bike' : n.type === 'promo' ? 'ticket' : 'user', 20)}</span><span class="grow"><b>${esc(n.t)}</b><br><span class="sm mu">${esc(n.b)}</span><br><span class="sm mu">${tm(n.at)}</span></span>${n.read ? '' : '<i style="width:10px;height:10px;border-radius:50%;background:var(--or)" aria-label="Unread"></i>'}</button>`).join('') : emptyState('bell', 'Nothing here', 'We will let you know when something changes.')}</section>` }; };
-V.categories = () => ({ html: `<section class="view">${pageHead('All categories')}<div class="grid">${CATS.map(c => `<button class="card" data-a="cat" data-id="${c.id}" style="text-align:left">${photo(c.img, c.name, { w: 500 })}<div class="bd"><div class="nm"><span>${c.name}</span>${ic('chev', 18, 'mu')}</div><div class="meta">${ALL().filter(x => x.item.cat === c.id).length} dishes</div></div></button>`).join('')}</div></section>` });
+V.categories = () => ({ html: `<section class="view">${pageHead('All categories')}<div class="grid">${CATS.map(c => `<button class="card" data-a="cat" data-id="${esc(c.id)}" style="text-align:left">${photo(c.img, c.name, { w: 500 })}<div class="bd"><div class="nm"><span>${esc(c.name)}</span>${ic('chev', 18, 'mu')}</div><div class="meta">${ALL().filter(x => x.item.cat === c.id).length} dishes</div></div></button>`).join('')}</div></section>` });
 /* ---------- Supabase customer account ---------- */
 const clearSession=()=>{try{sessionStorage.removeItem('foodie.alegria.session');localStorage.removeItem('foodie.alegria.session');}catch{}};
 const normPhone=p=>{p=String(p||'').replace(/[\s-]/g,'');return p.startsWith('+63')?'0'+p.slice(3):p;};
 const pwOk=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
 const pwScore=p=>Number(p.length>=8)+Number(/[a-z]/.test(p)&&/[A-Z]/.test(p))+Number(/\d/.test(p))+Number(/[^A-Za-z0-9]/.test(p)||p.length>=12);
-const BUCKET = ['fav', 'addrs', 'pay', 'cart', 'promo', 'loc', 'recent'];
-const freshBucket = brgy => ({ fav: { items: [], rests: [] }, addrs: [], pay: [], cart: { rid: null, lines: [] }, promo: null, recent: [], loc: { label: (brgy || 'Poblacion') + ', Alegria', brgy: brgy || 'Poblacion', perm: 'unknown' } });
+const BUCKET = ['fav', 'addrs', 'pay', 'cart', 'promo', 'loc', 'recent', 'dismissedAgain'];
+const freshBucket = brgy => ({ fav: { items: [], rests: [] }, addrs: [], pay: [], cart: { rid: null, lines: [] }, promo: null, recent: [], dismissedAgain: [], loc: { label: (brgy || 'Poblacion') + ', Alegria', brgy: brgy || 'Poblacion', perm: 'unknown' } });
 function stashUser() { if (!S.user || !S.user.id) return; (S.users = S.users || {})[S.user.id] = Object.assign(Object.fromEntries(BUCKET.map(k => [k, S[k]])), { prof: { name: S.user.name, email: S.user.email, phone: S.user.phone, photo: S.user.photo || '' } }); }
 function adoptUser(acc) { S.users = S.users || {}; const b = S.users[acc.id] || {}, f = freshBucket(acc.brgy); BUCKET.forEach(k => S[k] = b[k] !== undefined ? b[k] : f[k]); const p = b.prof || {}; S.user = { id: acc.id, name: p.name || acc.name, email: p.email ?? acc.email ?? '', phone: p.phone || acc.phone, photo: p.photo || '', in: false }; }
 const own=x=>realId(S.user.id)&&x.uid===S.user.id;
 const myOrders=()=>S.orders.filter(o=>own(o)&&o.source==='supabase'), myNotes = () => S.notes.filter(own), myCater = () => (S.cater || []).filter(own);
 
 let AU={view:'login',prefill:'',busy:false,googleError:''};
-let pendingPolicyUser = null;
 let pendingGoogleProfile = null;
 const googleAttemptKey = 'papalita.customer-google-attempt';
+const googleLoginProvider = 'custom:papalita-google-login';
 const authHead = (title, intro) => `<header class="pp-auth-heading">
   <div class="pp-auth-lockup">
     <img src="images/papalita_mark_white.png" alt="" width="256" height="350">
@@ -1333,12 +1688,12 @@ const authHead = (title, intro) => `<header class="pp-auth-heading">
 </header>`;
 const pwField = (id, label, auto, extra = '') => `<div class="field"><label for="${id}">${label}</label><div class="pw"><input class="in" id="${id}" type="password" autocomplete="${auto}">${`<button type="button" class="pwt" data-a="pwtoggle" data-id="${id}" aria-label="Show password">${ic('eye', 20)}</button>`}</div>${extra}<p class="err" data-e="${id}"></p></div>`;
 const meterHTML = id => `<div class="meter" data-m="${id}" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="sm mu" data-mt="${id}">Use 8+ characters with letters and numbers.</p>`;
-const policyConsent = () => `<div class="pp-auth-consent">
-  <label class="pp-auth-consent-choice" for="rt"><input type="checkbox" id="rt" aria-describedby="rt-error"><span>I agree to the Terms and acknowledge the Privacy Policy</span></label>
+const policyConsent = (requiresReading = true) => `<div class="pp-auth-consent">
+  <label class="pp-auth-consent-choice" for="rt"><input type="checkbox" id="rt" ${requiresReading ? 'data-scroll-consent' : ''} aria-describedby="rt-error"><span>I agree to the Terms and acknowledge the Privacy Policy</span></label>
   <button type="button" class="link gl" data-a="terms">Read Terms &amp; Privacy</button>
 </div><p class="err" id="rt-error" data-e="rt" role="alert"></p>`;
 const policySubmit = label => `<button type="submit" class="btn p blk" data-policy-submit disabled style="margin-top:10px">${label}</button>`;
-const googleButton = submit => `<button type="${submit ? 'submit' : 'button'}" class="btn o blk pp-auth-google" ${submit ? '' : 'data-a="google-login"'} data-policy-submit disabled>
+const googleButton = submit => `<button type="${submit ? 'submit' : 'button'}" class="btn o blk pp-auth-google" ${submit ? 'disabled' : 'data-a="google-login"'} data-policy-submit>
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.4c-.2 1.2-.9 2.2-2 2.9v2.4h3.2c1.9-1.7 3-4.1 3-7Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.4c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.1H3.1v2.5A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14a6 6 0 0 1 0-4V7.5H3.1a10 10 0 0 0 0 9l3.3-2.5Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8A9.5 9.5 0 0 0 12 2a10 10 0 0 0-8.9 5.5L6.4 10A6 6 0 0 1 12 5.9Z"/></svg>
   Continue with Google</button>`;
 const googleNotice = () => `<p class="err" data-e="google" role="alert">${esc(AU.googleError)}</p>`;
@@ -1349,11 +1704,8 @@ const googleFields = (draft = {}) => `
   <div class="field"><label for="ga">Purok, street or building</label><input class="in" id="ga" autocomplete="address-line1" maxlength="180" value="${esc(draft.address || '')}"><p class="err" data-e="ga"></p></div>`;
 function authScreen() {
   const tabs = t => `<div class="seg" role="tablist"><button role="tab" aria-selected="${t === 'login'}" class="${t === 'login' ? 'on' : ''}" data-a="authtab" data-v="login">Log in</button><button role="tab" aria-selected="${t !== 'login'}" class="${t !== 'login' ? 'on' : ''}" data-a="authtab" data-v="google-register">Register</button></div>`;
-  if (pendingPolicyUser && AU.view !== 'reset') return `<section class="view auth">${authHead('Review the updated policies', 'Read and accept the Terms and acknowledge the Privacy Policy to continue to Papalita.')}
-    <form id="policy-form">${policyConsent()}${policySubmit('Continue')}</form>
-    <button type="button" class="btn o blk" style="margin-top:12px" data-a="logout">Log out</button></section>`;
   if (pendingGoogleProfile && AU.view !== 'reset') return `<section class="view auth">${authHead('Finish setting up your account', 'Add the details we need to deliver your orders.')}
-    <form id="google-profile" novalidate>${googleFields(pendingGoogleProfile.draft)}${googleNotice()}<button type="submit" class="btn p blk">Save and continue</button></form>
+    <form id="google-profile" novalidate>${googleFields(pendingGoogleProfile.draft)}${googleNotice()}${pendingGoogleProfile.requirePolicy ? policyConsent()+policySubmit('Save and continue') : '<button type="submit" class="btn p blk">Save and continue</button>'}</form>
     <button type="button" class="btn o blk" style="margin-top:12px" data-a="logout">Log out</button></section>`;
   if (AU.view === 'forgot') return `<section class="view auth">${authHead('Reset your password', 'Enter the email address you used to sign up for Papalita.')}
     <form id="ff" novalidate>
@@ -1380,7 +1732,9 @@ function authScreen() {
   return `<section class="view auth">${authHead('Welcome back', 'Log in to order from your local favorites and track your delivery.')}${tabs('login')}
     <form id="lf" novalidate><div class="field"><label for="li">Email address</label><input class="in" id="li" type="email" autocomplete="username" value="${esc(AU.prefill)}"><p class="err" data-e="li"></p></div>${pwField('lp', 'Password', 'current-password')}
     <div class="pp-auth-recovery"><button type="button" class="link gl" data-a="forgot">Forgot password?</button></div>
-    ${policyConsent()}${policySubmit('Log in')}${googleButton(false)}${googleNotice()}</form></section>`;
+    ${policyConsent(false)}<button type="submit" class="btn p blk" data-policy-submit style="margin-top:10px">Log in</button>
+    <div class="pp-auth-divider">or</div>${googleButton(false)}${googleNotice()}
+    ${AU.googleNeedsRegistration ? '<button type="button" class="link gl" data-google-register-link data-a="authtab" data-v="google-register">Go to Register</button>' : ''}</form></section>`;
 }
 const clearErrs = f => { $$('.in', f).forEach(i => i.classList.remove('bad')); $$('[data-e]', f).forEach(x => x.textContent = ''); };
 const showErrs = (f, er) => { clearErrs(f); const k = Object.keys(er); k.forEach(x => { const i = $('#' + x, f); i && i.classList.add('bad'); const e = $(`[data-e=${x}]`, f); e && (e.textContent = er[x]); }); if (k.length) { const i = $('#' + k[0], f); i && i.focus(); } return k.length; };
@@ -1389,7 +1743,7 @@ const authDB = () => {
   return window.PAPALITA_DB;
 };
 const authRedirect = () => new URL('./', location.href).href;
-const googleRedirect = () => new URL('?auth=google', authRedirect()).href;
+const googleRedirect = register => new URL(register ? '?auth=google' : '?auth=google-login', authRedirect()).href;
 const hasPolicyAgreement = f => Boolean(window.PapalitaLegal?.accepted() && $('#rt', f)?.checked);
 const policyError = 'Read both policies to the end and accept to continue.';
 function googleDetails(form) {
@@ -1417,22 +1771,26 @@ function takeGoogleAttempt() {
 async function startGoogle(form, register = false) {
   if (!form || AU.busy) return;
   const { draft, errors } = register ? googleDetails(form) : { draft:null, errors:{} };
-  if (!hasPolicyAgreement(form)) errors.rt = policyError;
+  if (register && !hasPolicyAgreement(form)) errors.rt = policyError;
   if (showErrs(form, errors)) return;
+  AU.googleNeedsRegistration = false;
+  $('[data-google-register-link]', form)?.setAttribute('hidden', '');
   setAuthPending(form, true);
   AU.googlePendingForm = form;
   try {
     sessionStorage.setItem(googleAttemptKey, JSON.stringify({
-      startedAt:Date.now(), policyVersion:window.PapalitaLegal.version, draft
+      startedAt:Date.now(), register, policyVersion:register ? window.PapalitaLegal.version : null, draft
     }));
     const { error } = await authDB().auth.signInWithOAuth({
-      provider:'google', options:{ redirectTo:googleRedirect(), queryParams:{ prompt:'select_account' } }
+      provider:register ? 'google' : googleLoginProvider,
+      options:{ redirectTo:googleRedirect(register), queryParams:{ prompt:'select_account' } }
     });
     if (error) throw error;
   } catch {
     takeGoogleAttempt();
     AU.googlePendingForm = null;
-    showErrs(form, { google:'Google sign-in could not start. Try again or log in with email and password.' });
+    showErrs(form, { google:register ? 'Google registration could not start. Try again.' :
+      'Google sign-in could not start. Try again or log in with email and password.' });
     setAuthPending(form, false);
   }
 }
@@ -1443,7 +1801,6 @@ window.addEventListener('pageshow', event => {
   takeGoogleAttempt();
 });
 function useAuthUser(user) {
-  pendingPolicyUser = null;
   pendingGoogleProfile = null;
   const meta = user.user_metadata || {};
   const acc = { id:user.id, name:meta.full_name || user.email?.split('@')[0] || 'Customer',
@@ -1454,22 +1811,13 @@ function useAuthUser(user) {
   setTimeout(()=>window.dispatchEvent(new Event('papalita-session-ready')),0);
   save();
 }
-function admitAuthUser(user) {
-  if (user.app_metadata?.provider === 'google' && !PH.test(normPhone(user.user_metadata?.phone))) {
-    pendingPolicyUser = null;
-    pendingGoogleProfile = { user, draft:{ name:user.user_metadata?.full_name, barangay:user.user_metadata?.barangay } };
-  } else useAuthUser(user);
-}
 function restoreAuthUser(user) {
-  if (window.PapalitaLegal?.hasAccepted(user.id)) admitAuthUser(user);
-  else pendingPolicyUser = user;
-}
-function continueAfterPolicy(form) {
-  if (!pendingPolicyUser || showErrs(form, hasPolicyAgreement(form) ? {} : { rt:policyError })) return;
-  window.PapalitaLegal.record(pendingPolicyUser.id);
-  admitAuthUser(pendingPolicyUser);
-  render();
-  if (S.user.in && !onCheckout()) void prepareDeliveryPricing();
+  if (user.app_metadata?.provider === 'google' && !PH.test(normPhone(user.user_metadata?.phone))) {
+    pendingGoogleProfile = {
+      user, requirePolicy:!window.PapalitaLegal?.hasAccepted(user.id),
+      draft:{ name:user.user_metadata?.full_name, barangay:user.user_metadata?.barangay }
+    };
+  } else useAuthUser(user);
 }
 function setAuthPending(form, pending) {
   AU.busy = pending;
@@ -1497,6 +1845,7 @@ async function saveGoogleProfile(user, draft) {
 async function finishGoogleProfile(form) {
   if (AU.busy || !pendingGoogleProfile) return;
   const { draft, errors } = googleDetails(form);
+  if (pendingGoogleProfile.requirePolicy && !hasPolicyAgreement(form)) errors.rt = policyError;
   if (showErrs(form, errors)) return;
   const button = form.querySelector('button[type="submit"]');
   AU.busy = button.disabled = true;
@@ -1504,6 +1853,7 @@ async function finishGoogleProfile(form) {
     const { data, error } = await authDB().auth.getUser();
     if (error || data?.user?.id !== pendingGoogleProfile?.user.id) throw new Error('Your session expired. Log out and continue with Google again.');
     await saveGoogleProfile(data.user, draft);
+    if (hasPolicyAgreement(form)) window.PapalitaLegal.record(data.user.id);
     render();
     if (!onCheckout()) void prepareDeliveryPricing();
   } catch (error) {
@@ -1516,7 +1866,8 @@ async function restoreCustomerAuth() {
   const auth = authDB().auth;
   const googleReturn = window.papalitaGoogleReturn;
   delete window.papalitaGoogleReturn;
-  const attempt = googleReturn ? takeGoogleAttempt() : null;
+  const savedAttempt = googleReturn ? takeGoogleAttempt() : null;
+  const attempt = savedAttempt?.register === googleReturn?.register ? savedAttempt : null;
   const { data, error } = await auth.getUser();
   const user = error ? null : data?.user;
   if (!googleReturn) {
@@ -1527,16 +1878,23 @@ async function restoreCustomerAuth() {
   for (const name of ['auth', 'error', 'error_code', 'error_description']) url.searchParams.delete(name);
   if (!url.hash.startsWith('#/')) url.hash = '';
   history.replaceState(history.state, '', url.href);
-  const googleUser = user?.identities?.some(identity => identity.provider === 'google') || user?.app_metadata?.provider === 'google';
-  if (!googleUser || !await googleReturn(auth, user.id)) {
-    AU.view = attempt?.draft ? 'google-register' : 'login';
+  const provider = googleReturn.register ? 'google' : googleLoginProvider;
+  const googleUser = user?.identities?.some(identity => identity.provider === provider) || user?.app_metadata?.provider === provider;
+  if (!googleUser || !await googleReturn.matchesSession(auth, user.id)) {
+    AU.view = googleReturn.register ? 'google-register' : 'login';
     AU.googleDraft = attempt?.draft || undefined;
-    AU.googleError = 'Google sign-in did not finish. Try again or log in with email and password.';
+    AU.googleNeedsRegistration = googleReturn.needsRegistration && !googleReturn.register;
+    AU.googleError = AU.googleNeedsRegistration ? 'This email is not registered with Papalita.' :
+      googleReturn.register ? 'Google sign-in did not finish. Try again.' :
+      'Google sign-in did not finish. Use the Google account with your confirmed Papalita email, or try email and password.';
     if (user) restoreAuthUser(user);
     return;
   }
+  if (!googleReturn.register) {
+    restoreAuthUser(user);
+    return;
+  }
   const legal = window.PapalitaLegal;
-  pendingPolicyUser = null;
   if (attempt?.policyVersion === legal.version) legal.record(user.id, attempt.policyVersion);
   if (!legal.hasAccepted(user.id) && attempt?.policyVersion !== legal.version) {
     restoreAuthUser(user);
@@ -1548,16 +1906,13 @@ async function restoreCustomerAuth() {
       pendingGoogleProfile = { user, draft:attempt.draft };
       AU.googleError = 'Could not save your delivery details. Tap Save and continue to retry.';
     }
-  } else if (!PH.test(normPhone(user.user_metadata?.phone))) {
-    pendingGoogleProfile = { user, draft:{ name:user.user_metadata?.full_name, barangay:user.user_metadata?.barangay } };
-  } else useAuthUser(user);
+  } else restoreAuthUser(user);
 }
 async function doLogin(f) {
   const email = $('#li',f).value.trim(), password = $('#lp',f).value;
   const er = {};
   if (!/^\S+@\S+\.\S+$/.test(email)) er.li = 'Enter a valid email address.';
   if (!password) er.lp = 'Enter your password.';
-  if (!hasPolicyAgreement(f)) er.rt = policyError;
   if (showErrs(f,er)) return;
   if (AU.busy) return;
   setAuthPending(f, true);
@@ -1565,7 +1920,6 @@ async function doLogin(f) {
     const {data,error} = await authDB().auth.signInWithPassword({email,password});
     if (error) throw error;
     if (!data?.session?.user) throw new Error('Confirm your email before logging in.');
-    window.PapalitaLegal.record(data.session.user.id);
     useAuthUser(data.session.user);
     void prepareDeliveryPricing();
     location.hash = '#/';
@@ -1613,8 +1967,8 @@ async function doRegister(f) {
   finally { setAuthPending(f, false); }
 }
 function meter(input) { const id = input.id, n = pwScore(input.value), bars = $$(`[data-m=${id}] i`), t = $(`[data-mt=${id}]`); bars.forEach((b, i) => { b.className = i < n ? 's' + n : ''; }); if (t) t.textContent = !input.value ? 'Use 8+ characters with letters and numbers.' : ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'][n] + (pwOk(input.value) ? '' : ' · needs 8+ characters, a letter and a number'); }
-function termsSheet() {
-  if (window.papalitaOpenLegal) window.papalitaOpenLegal();
+function termsSheet(trigger) {
+  if (window.papalitaOpenLegal) window.papalitaOpenLegal(trigger);
   else toast('Terms and Privacy could not load. Refresh to try again.');
 }
 async function doForgotPassword(form) {
@@ -1657,12 +2011,11 @@ document.addEventListener('submit',e=>{
   else if(f.id==='rf'){e.preventDefault();void doRegister(f);}
   else if(f.id==='google-register'){e.preventDefault();void startGoogle(f,true);}
   else if(f.id==='google-profile'){e.preventDefault();void finishGoogleProfile(f);}
-  else if(f.id==='policy-form'){e.preventDefault();continueAfterPolicy(f);}
   else if(f.id==='ff'){e.preventDefault();void doForgotPassword(f);}
   else if(f.id==='rp'){e.preventDefault();void doReset(f);}
 });
 const AUTH_A={
-  authtab:b=>{if(!AU.busy&&['login','register','google-register'].includes(b.dataset.v)){AU.view=b.dataset.v;AU.googleError='';render();}},
+  authtab:b=>{if(!AU.busy&&['login','register','google-register'].includes(b.dataset.v)){AU.view=b.dataset.v;AU.googleError='';AU.googleNeedsRegistration=false;window.PapalitaLegal?.reset();render();}},
   'google-login':b=>{void startGoogle(b.closest('form'));},
   forgot:()=>{if(AU.busy)return;AU.prefill=($('#li')?.value || '').trim();AU.view='forgot';render();$('#fe')?.focus();},
   terms:termsSheet,pwchange:pwChangeSheet,delacct:deleteAcctSheet,
@@ -1803,6 +2156,7 @@ async function deleteCustomerAccount(button) {
     for (const key of BUCKET) S[key] = fresh[key];
     S.user = fresh.user;
     savePendingCheckout(customerId, null);
+    resetCheckoutState();
     clearSession();
     AU.prefill = '';
     AU.view = 'login';
@@ -1883,7 +2237,7 @@ const A = {
     const order=ORD(b.dataset.id), uid=S.user.id;
     if(!order || orderStatus.mode(order)!=='delivery')return;
     if(!window.PapalitaLiveMap){toast('Live map could not load. Refresh to retry.');return;}
-    window.PapalitaLiveMap.open(order,authDB(),()=>S.user.in&&S.user.id===uid&&curPath()==='/track/'+order.id);
+    window.PapalitaLiveMap.open({...order,store_name:R(order.rid)?.name,delivery_address:order.addr},authDB(),()=>S.user.in&&S.user.id===uid&&curPath()==='/track/'+order.id);
   },
   tip: b => { CK.tip = +b.dataset.v; render(); },
   receipt: b => {
@@ -1903,11 +2257,11 @@ const A = {
   fav: b => toggleFav(b.dataset.k, b.dataset.id), item: b => openItem(b.dataset.id),
   rest: b => { const restaurant = R(b.dataset.id); if (restaurant) go('/restaurant/' + encodeURIComponent(restaurant.id)); },
   restmenu: b => go('/restaurant/' + b.dataset.id),
-  quick: b => { const x = ITEM(b.dataset.id); if ((x.item.opts||[]).length) { openItem(x.item.id); return; } const host = b.closest('.card,.mi'), src = (host && $('.ph', host)) || b; addToCart(x.item, x.rest, defSel(x.item), 1, '', null, { rect: src.getBoundingClientRect(), img: x.item.img }); tickBtn(b); },
+  quick: b => { const x = ITEM(b.dataset.id); if (!x) return; if ((x.item.opts||[]).length) { openItem(x.item.id); return; } const host = b.closest('.card,.mi'), src = (host && $('.ph', host)) || b; addToCart(x.item, x.rest, defSel(x.item), 1, '', null, { rect: src.getBoundingClientRect(), img: x.item.img }); tickBtn(b); },
   loc: locSheet, askloc:locSheet,
-  qa: b => { const id = b.dataset.id; if (id === 'rests') go('/discover?tab=rests&reset=1' + (HC !== 'all' ? '&cat=' + HC : '')); else if (id === 'order') go('/discover?tab=dishes&reset=1'); else if (id === 'track') { const o = myOrders().find(isCurrent); o ? go('/track/' + o.id) : (toast('No active orders to track.'), go('/orders')); } else if (id === 'promo') go('/promos'); else moreSheet(); },
-  filters: () => go('/discover?f=1&tab=dishes'), catall: () => go('/categories'), cat: b => b.dataset.id === 'catering' ? go('/catering') : go('/discover?tab=dishes&reset=1&cat=' + b.dataset.id),
-  sugg: b => { const t = b.dataset.t, id = b.dataset.id; if (t === 'cat') go('/discover?tab=dishes&reset=1&cat=' + id); else if (t === 'rest') go('/restaurant/' + id); else if (t === 'item') { $('#sg').innerHTML = ''; openItem(id); } else { S.recent = [id, ...(S.recent || []).filter(x => x !== id)].slice(0, 6); save(); go('/discover?tab=dishes&reset=1&q=' + encodeURIComponent(id)); } },
+  qa: b => { const id = b.dataset.id; if (id === 'rests') go('/discover?tab=rests&reset=1' + (HC !== 'all' ? '&cat=' + encodeURIComponent(HC) : '')); else if (id === 'order') go('/discover?tab=dishes&reset=1'); else if (id === 'track') { const o = myOrders().find(isCurrent); o ? go('/track/' + o.id) : (toast('No active orders to track.'), go('/orders')); } else if (id === 'promo') go('/promos'); else moreSheet(); },
+  filters: () => go('/discover?f=1&tab=dishes'), catall: () => go('/categories'), cat: b => b.dataset.id === 'catering' ? go('/catering') : go('/discover?tab=dishes&reset=1&cat=' + encodeURIComponent(b.dataset.id)),
+  sugg: b => { const t = b.dataset.t, id = b.dataset.id; if (t === 'cat') go('/discover?tab=dishes&reset=1&cat=' + encodeURIComponent(id)); else if (t === 'rest') go('/restaurant/' + id); else if (t === 'item') { $('#sg').innerHTML = ''; openItem(id); } else { S.recent = [id, ...(S.recent || []).filter(x => x !== id)].slice(0, 6); save(); go('/discover?tab=dishes&reset=1&q=' + encodeURIComponent(id)); } },
   clearq: () => { const q = $('#q'); q.value = ''; $('#sg').innerHTML = ''; $('[data-a=clearq]').hidden = true; q.focus(); },
   dclear: () => { F.q = ''; $('#dq').value = ''; $('[data-a=dclear]').hidden = true; fillResults(); $('#dq').focus(); },
   ftoggle: () => { F.open = !F.open; fillDiscover(); },
@@ -1924,9 +2278,9 @@ const A = {
     setPromo(code,message=>{error.textContent=message;});
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.id); toast(`Copied ${b.dataset.id}.`); } catch { toast('Could not copy the code. You can enter it manually at checkout.'); } },
-  qty: b => { const l = S.cart.lines.find(x => x.key === b.dataset.k); l.qty += +b.dataset.d; if (l.qty < 1) return A.rmline(b); if (l.qty > 99) l.qty = 99; save(); updateChrome(); render(); },
+  qty: b => { const l = S.cart.lines.find(x => x.key === b.dataset.k); if (!l) return; l.qty += +b.dataset.d; if (l.qty < 1) return A.rmline(b); if (l.qty > 99) l.qty = 99; save(); updateChrome(); render(); },
   editline: b => openItem(b.dataset.id, b.dataset.k),
-  rmline: b => { const i = S.cart.lines.findIndex(x => x.key === b.dataset.k), l = S.cart.lines[i], rid = S.cart.rid; S.cart.lines.splice(i, 1); S.cart.rid = S.cart.lines[0]?.rid || null; save(); updateChrome(); render(); toast(`${l.name} removed.`, 'Undo', () => { S.cart.lines.splice(i, 0, l); S.cart.rid = rid; save(); updateChrome(); render(); }); },
+  rmline: b => { const i = S.cart.lines.findIndex(x => x.key === b.dataset.k); if (i < 0) return; const l = S.cart.lines[i], rid = S.cart.rid; S.cart.lines.splice(i, 1); S.cart.rid = S.cart.lines[0]?.rid || null; save(); updateChrome(); render(); toast(`${l.name} removed.`, 'Undo', () => { S.cart.lines.splice(Math.min(i, S.cart.lines.length), 0, l); S.cart.rid = rid; save(); updateChrome(); render(); }); },
   clearcart: () => confirmDlg('Remove everything from your cart?', 'Clear cart', true).then(ok => { if (ok) { S.cart = { rid: null, lines: [] }; save(); updateChrome(); render(); } }),
   fulfillment: b => { CK.fulfillment = b.dataset.v; if (CK.fulfillment === 'pickup') CK.tip = 0; render(); },
   tocheckout: () => { const c = calc(); if (!S.cart.lines.length) return toast('Your cart is empty.'); if (!c.minOk) return toast('Some stores have not reached their minimum order.'); go('/checkout'); },
@@ -1950,6 +2304,7 @@ hideagain: b => {
     const card = b.closest('[data-order-cancel-gesture]');
     showOrderCancel(card, b.getAttribute('aria-expanded') === 'false');
   },
+  'dismiss-pending': () => confirmDlg('Only start fresh if you checked Orders and this checkout was not placed. Continue?', 'Start fresh', true).then(ok => { if (ok) { savePendingCheckout(S.user.id, null); render(); } }),
   'delivery-retry': () => { deliveryMessage = ''; updateDeliveryView(); },
   'delivery-gps': b => void selectDeliveryPin(false,b),
   'delivery-pin': b => void selectDeliveryPin(true,b),
@@ -1958,8 +2313,43 @@ hideagain: b => {
   addrdel: b => confirmDlg('Delete this address?', 'Delete', true).then(ok => { if (ok) { S.addrs = S.addrs.filter(a => a.id !== b.dataset.id); if (S.addrs.length && !S.addrs.some(a => a.def)) S.addrs[0].def = true; save(); toast('Address deleted.'); render(); } }),
   payform:payPick,
   ftb: b => { FT = b.dataset.v; render(); }, ntab: b => { NT = b.dataset.v; render(); }, readall: () => { myNotes().forEach(n => n.read = true); save(); updateChrome(); render(); },
-  nopen: b => { const n = S.notes.find(x => x.id === b.dataset.id); n.read = true; save(); updateChrome(); const m = n.t.match(/FD-\d+/); if (n.type === 'order' && m && ORD(m[0])) go('/track/' + m[0]); else if (n.type === 'promo') go('/promos'); else render(); },
-  logout: () => confirmDlg('Log out of Papalita?', 'Log out').then(async ok => { if(ok){await window.PAPALITA_NOTIFICATIONS?.disconnectPhone();const result=await authDB().auth.signOut();if(result.error)return toast('Could not sign out: '+result.error.message);S.user.in=false; clearSession(); save(); AU.view = 'login'; render(); } }),
+  nopen: b => {
+    const n = S.notes.find(x => x.id === b.dataset.id);
+    if (!n) return;
+    n.read = true;
+    save();
+    updateChrome();
+    const refId = n.orderId || n.caterId || extractOrderRef(n.t, n.b);
+    if (n.type === 'order') {
+      if (n.caterId || (refId && (S.cater || []).some(q => q.id === refId && own(q)))) {
+        go('/catering/sent/' + encodeURIComponent(refId));
+      } else if (refId && (ORD(refId) || realId(refId))) {
+        go('/track/' + encodeURIComponent(refId));
+      } else {
+        go('/orders');
+      }
+    } else if (n.type === 'promo') {
+      go('/promos');
+    } else {
+      render();
+    }
+  },
+  logout: () => confirmDlg('Log out of Papalita?', 'Log out').then(async ok => {
+    if (!ok) return;
+    try {
+      await window.PAPALITA_NOTIFICATIONS?.disconnectPhone();
+      const result = await authDB().auth.signOut();
+      if (result.error) return toast('Could not sign out: ' + result.error.message);
+      S.user.in = false;
+      resetCheckoutState();
+      clearSession();
+      save();
+      AU.view = 'login';
+      render();
+    } catch (error) {
+      toast('Could not sign out: ' + (error.message || 'Please try again.'));
+    }
+  }),
   clrrecent: () => { S.recent = []; save(); const g = $('#sg'); g && (g.innerHTML = ''); },
   install: () => window.PapalitaInstall?.open(), noinstall: () => window.PapalitaInstall?.dismiss(),
   'retry-catalogue': () => location.reload(),
@@ -2038,7 +2428,9 @@ document.addEventListener('keydown', e => { const t = e.target; if ((e.key === '
   if (e.key === 'Enter' && t.id === 'q' && t.value.trim()) { e.preventDefault(); A.sugg({ dataset: { t: 'q', id: t.value.trim() } }); } });
 document.addEventListener('input', e => { const t = e.target;
   if (t.id === 'q') { $('#sg').innerHTML = suggestions(t.value); $('[data-a=clearq]').hidden = !t.value; }
-  if (t.id === 'dq') { F.q = t.value; $('[data-a=dclear]').hidden = !t.value; fillResults(); } });
+  if (t.id === 'dq') { F.q = t.value; $('[data-a=dclear]').hidden = !t.value; fillResults(); }
+  if (t.id === 'cp') { CK.phone = t.value; }
+  if (t.id === 'di') { CK.note = t.value; } });
 document.addEventListener('change', e => { const t = e.target;
   if (t.matches('[data-sort]')) { F.sort = t.value; fillResults(); }
   if (t.id === 'pimg' && t.files[0]) { const f = t.files[0]; if (!/^image\//.test(f.type) || f.size > 6e6) return toast('Choose an image under 6 MB.'); const im = new Image(), u = URL.createObjectURL(f);
@@ -2063,7 +2455,7 @@ document.addEventListener('submit', async e => { e.preventDefault(); const f = e
       const q=fromCateringRow(data);
       S.cater=(S.cater||[]).filter(x=>x.id!==q.id);
       S.cater.unshift(q);S.user.phone=q.phone;
-      notify('order',`Catering request sent · ${q.id}`,`${R(q.rid).name} will confirm by phone or message.`);
+      notify('order',`Catering request sent · ${q.id}`,`${R(q.rid)?.name || 'Store'} will confirm by phone or message.`, { caterId: q.id });
       save();go('/catering/sent/'+q.id);
     } catch(error) {toast('Request not sent: '+(error.message||'Unknown error'));}
     finally {if(btn){btn.disabled=false;btn.textContent='Send request';}}
@@ -2084,18 +2476,18 @@ const recentHTML = () => (S.recent || []).length ? `<div class="sugg"><div class
 document.addEventListener('focusin', e => { if (e.target.id === 'q' && !e.target.value && $('#sg')) $('#sg').innerHTML = recentHTML(); });
 document.body.insertAdjacentHTML('beforeend', '<div id="offline" role="status" hidden>You are offline. Some features may not work.</div>');
 const netUi = () => { const o = $('#offline'); if (o) o.hidden = navigator.onLine !== false; }; window.addEventListener('online', netUi); window.addEventListener('offline', () => { const o = $('#offline'); o && (o.hidden = false); });
-authDB().auth.onAuthStateChange((event)=>{
+window.PAPALITA_DB?.auth.onAuthStateChange((event)=>{
   if(event==='PASSWORD_RECOVERY')setTimeout(()=>{AU.view='reset';render();},0);
   if(event==='SIGNED_OUT'){
-    pendingPolicyUser=null;
     pendingGoogleProfile=null;
     takeGoogleAttempt();
     AU.googleDraft=undefined;
     AU.googleError='';
+    AU.googleNeedsRegistration=false;
     AU.googlePendingForm=null;
     AU.busy=false;
     window.PapalitaLegal?.reset();
-    setTimeout(()=>{S.user.in=false;AU.view='login';save();render();},0);
+    setTimeout(()=>{S.user.in=false;resetCheckoutState();AU.view='login';save();render();},0);
   }
 });
 Object.assign(A, AUTH_A);
