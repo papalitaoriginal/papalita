@@ -1631,8 +1631,8 @@ dialog#papalitaLegal .legal-footer button {
 .pp-auth-pitch > div > p { color: #ffffff !important; }
 .pp-auth-pitch h2 em,
 .pp-auth-kicker { color: #d8f8a8 !important; }
-.pp-auth-brand b { color: var(--ink) !important; }
-.pp-auth-brand small { color: var(--mu) !important; }
+.pp-auth-brand b { color: #ffffff !important; }
+.pp-auth-brand small { color: rgba(255, 255, 255, 0.88) !important; }
 .pp-auth-form .seg {
   background: var(--seg-bg) !important;
   border: 1px solid var(--glass-border-subtle) !important;
@@ -2087,3 +2087,352 @@ html.dark .pp-map-expand-btn {
   font-weight: 600;
 }
 
+/* ---------- 15. fpg9: LOGO CLARITY, NO AI ARROWS, PROFILE, CHANGE PASSWORD CANCEL & NOTIF DELETE/SWIPE ---------- */
+
+/* Crisp, high-contrast brand logo text in BOTH Light & Dark modes */
+.topbar .logo,
+.pp-home-header .pp-mini-brand,
+.pp-auth-brand b,
+.pp-auth-lockup b,
+.auth-top b,
+#splash .sp-static strong {
+  font-family: var(--font-display) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.025em !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+  -webkit-font-smoothing: antialiased !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+.topbar .logo {
+  color: #066a29 !important;
+}
+html.dark .topbar .logo {
+  color: #4ade80 !important;
+}
+.pp-home-header .pp-mini-brand,
+.pp-auth-pitch .pp-auth-brand b,
+.pp-auth-pitch .pp-auth-lockup b {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+.pp-auth-form .pp-auth-lockup,
+.pp-auth-form .pp-auth-lockup b,
+.auth-top b {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+.pp-auth-form .pp-auth-lockup span,
+.auth-top span:not(.auth-logo) {
+  color: var(--mu) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+}
+.pp-auth-form .pp-auth-lockup img {
+  filter: none !important;
+}
+html.dark .pp-auth-form .pp-auth-lockup img {
+  filter: brightness(0) invert(1) !important;
+}
+/* Ensure auth form accent & error colors stay readable on light/dark frosted glass */
+.pp-auth-form {
+  --or: #087f32 !important;
+  --er: #c4271c !important;
+  --mu: #385141 !important;
+  --ln: rgba(15, 36, 23, 0.14) !important;
+  color: var(--ink) !important;
+}
+html.dark .pp-auth-form {
+  --or: #22c55e !important;
+  --er: #ff9c92 !important;
+  --mu: #c7d9cd !important;
+  --ln: rgba(255, 255, 255, 0.16) !important;
+}
+.pp-auth-form .pwt {
+  color: var(--mu) !important;
+}
+.pp-auth-form .link.gl {
+  color: var(--or) !important;
+  font-weight: 700 !important;
+}
+
+/* Remove decorative AI-looking chevrons/arrows (keep real Back buttons intact) */
+.li > svg:has(path[d="m9 18 6-6-6-6"]),
+.mint.row > svg:has(path[d="m9 18 6-6-6-6"]),
+.card .nm > svg:has(path[d="m9 18 6-6-6-6"]),
+.ck-change > svg:has(path[d="m9 18 6-6-6-6"]),
+.pp-cart-summary-cta > svg:has(path[d="m9 18 6-6-6-6"]),
+.ck-pay-row > svg:has(path[d="m9 18 6-6-6-6"]),
+.pp-home-header .locv > svg:has(path[d="m9 18 6-6-6-6"]) {
+  display: none !important;
+}
+
+/* Typography & text hierarchy polish across views */
+body,
+main,
+.panel,
+.li,
+.pn-panel {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.panel h2,
+.view .panel h2 {
+  font-size: 18px !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.28 !important;
+  color: var(--ink) !important;
+}
+.panel p.sm.mu,
+.li .sm.mu {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.45 !important;
+  color: var(--mu) !important;
+}
+
+/* Profile rows: crisp spacing, reliable clickability & dark-mode-safe icons */
+.panel .li {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 13px !important;
+  padding: 13px 4px !important;
+  min-height: 58px !important;
+  width: 100% !important;
+  text-align: left !important;
+  border-bottom: 1px solid var(--ln) !important;
+  color: var(--ink) !important;
+  background: transparent !important;
+  border-radius: 12px !important;
+  transition: background 140ms ease, transform 120ms ease !important;
+}
+button.li,
+a.li,
+.li[data-pp-order-updates="1"] {
+  cursor: pointer !important;
+}
+button.li:hover,
+a.li:hover,
+.li[data-pp-order-updates="1"]:hover {
+  background: var(--sf) !important;
+}
+button.li:active,
+a.li:active,
+.li[data-pp-order-updates="1"]:active {
+  transform: scale(0.992) !important;
+}
+.panel .li:last-child {
+  border-bottom: 0 !important;
+}
+.panel .li > .grow > b,
+.panel .li > b {
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  line-height: 1.32 !important;
+  color: inherit !important;
+}
+.panel .li .ic {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 13px !important;
+  background: var(--or-s) !important;
+  color: var(--or) !important;
+  flex: none !important;
+}
+.panel .li .ic[style*="FEECEA"],
+.panel .li[data-a="delacct"] .ic,
+.panel .li[data-a="logout"] .ic {
+  background: var(--er-soft) !important;
+  color: var(--er) !important;
+}
+.panel .li[data-a="delacct"],
+.panel .li[data-a="logout"] {
+  color: var(--er) !important;
+}
+.pp-auth-form .view.auth,
+.view.auth {
+  position: relative;
+}
+.view.auth h1 {
+  font-size: clamp(24px, 5vw, 32px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.16 !important;
+  color: var(--ink) !important;
+}
+.view.auth > p.mu,
+.view.auth .auth-sub {
+  font-size: 13.5px !important;
+  line-height: 1.5 !important;
+  color: var(--mu) !important;
+}
+
+/* Change password Cancel & Back buttons */
+.pp-pw-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+.pp-pw-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, transform 120ms ease;
+}
+.pp-pw-back-btn:hover {
+  background: var(--or-s);
+  color: var(--or);
+}
+.pp-pw-cancel-btn {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  background: transparent;
+  border: 1px solid var(--ln);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.pp-pw-cancel-btn:hover {
+  background: var(--sf);
+  border-color: var(--glass-border-strong);
+}
+
+/* Notifications: Delete button + Swipe-left-to-delete */
+.pn-swipe-item {
+  position: relative !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  touch-action: pan-y;
+}
+.pn-swipe-bg {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  padding-right: 18px !important;
+  background: linear-gradient(90deg, rgba(196, 39, 28, 0.72), #c4271c) !important;
+  color: #ffffff !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.01em !important;
+  border-radius: 18px !important;
+  pointer-events: none !important;
+}
+.pn-swipe-item > .pn-message,
+.pn-swipe-item > .panel[data-a="nopen"] {
+  position: relative !important;
+  z-index: 2 !important;
+  margin: 0 !important;
+  will-change: transform;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease !important;
+}
+.pn-swipe-item.is-swiping > .pn-message,
+.pn-swipe-item.is-swiping > .panel[data-a="nopen"] {
+  transition: none !important;
+}
+.pn-swipe-item.is-deleting {
+  opacity: 0 !important;
+  transform: scale(0.96) !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  transition: opacity 180ms ease, max-height 220ms ease, transform 180ms ease !important;
+}
+.pn-del-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 30px !important;
+  padding: 4px 12px !important;
+  border-radius: 9999px !important;
+  background: var(--er-soft) !important;
+  border: 1px solid rgba(196, 39, 28, 0.22) !important;
+  color: var(--er) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  margin-left: auto !important;
+  transition: background 140ms ease, transform 120ms ease !important;
+}
+.pn-del-btn:hover {
+  background: rgba(196, 39, 28, 0.2) !important;
+  transform: translateY(-1px) !important;
+}
+.pn-message-actions {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin-top: 10px !important;
+}
+.pn-page-card-del {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  margin-left: 8px;
+}
+.pn-swipe-hint {
+  font-size: 11px !important;
+  color: var(--mu) !important;
+  font-weight: 500 !important;
+  text-align: center !important;
+  padding: 4px 12px 0 !important;
+  opacity: 0.78 !important;
+}
+.pp-notif-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 100020;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  background: rgba(11, 32, 20, 0.92);
+  color: #f4fbf6;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  font-size: 13px;
+  font-weight: 700;
+}
+.pp-notif-toast button {
+  background: transparent;
+  border: 0;
+  color: #4ade80;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 2px;
+}
