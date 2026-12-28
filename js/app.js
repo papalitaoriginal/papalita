@@ -662,31 +662,8 @@ function openItem(id, editKey) {
 /* ---------- cart ---------- */
 const sumHTML = c => `<div class="sum"><div class="r"><span>Subtotal</span><span>${peso(c.sub)}</span></div>${orderStatus.mode(c) === 'pickup' ? '' : `<div class="r"><span>Delivery fee</span><span>${c.promo && !c.perr && c.promo.type === 'ship' ? `<s class="mu">${peso(c.fee)}</s> <b class="ok">Free</b>` : c.fee==null?'Not supplied':peso(c.fee)}</span></div>`}
   ${c.disc && c.promo?.type !== 'ship' ? `<div class="r ok"><span>Promo ${esc(c.promo?.code||'Recorded discount')}</span><span>−${peso(c.disc)}</span></div>` : ''}${c.tip ? `<div class="r"><span>Rider tip</span><span>${peso(c.tip)}</span></div>` : ''}<div class="r tot"><span>Total</span><span>${peso(c.total)}</span></div><p class="mu sm" style="margin-top:6px">Check tax details with the store.</p></div>`;
-const CK_LEAFLET_BASE = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
-let ckLeafletPromise = null, ckMiniMap = null, ckMiniMapHost = null;
-function loadCkLeaflet() {
-  if (window.L?.map) return Promise.resolve(window.L);
-  if (ckLeafletPromise) return ckLeafletPromise;
-  const link = Object.assign(document.createElement('link'), {
-    rel: 'stylesheet', href: CK_LEAFLET_BASE + 'leaflet.css',
-    integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossOrigin: 'anonymous'
-  });
-  const script = Object.assign(document.createElement('script'), {
-    src: CK_LEAFLET_BASE + 'leaflet.js',
-    integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossOrigin: 'anonymous'
-  });
-  ckLeafletPromise = Promise.all([link, script].map(node => new Promise((resolve, reject) => {
-    node.onload = resolve;
-    node.onerror = () => reject(Error('Map preview unavailable.'));
-    document.head.append(node);
-  }))).then(() => window.L).catch(err => {
-    link.remove(); script.remove(); ckLeafletPromise = null; throw err;
-  });
-  return ckLeafletPromise;
-}
 function destroyCkMiniMap() {
-  if (ckMiniMap) { try { ckMiniMap.remove(); } catch {} ckMiniMap = null; }
-  ckMiniMapHost = null;
+  document.querySelector('#ck-minimap img')?.remove();
 }
 function isValidLatLngPair(lat, lng) {
   return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
@@ -702,22 +679,16 @@ function mountCkMiniMap() {
   const target = hasPin ? [pin[1], pin[0]] : hasCenter ? [center[0], center[1]] : null;
   if (!target) { destroyCkMiniMap(); return; }
   destroyCkMiniMap();
-  loadCkLeaflet().then(L => {
-    if (!host.isConnected || $('#ck-minimap') !== host || CK.fulfillment !== 'delivery') return;
-    destroyCkMiniMap();
-    ckMiniMapHost = host;
-    host.classList.add('is-live');
-    ckMiniMap = L.map(host, {
-      center: target, zoom: hasPin ? 16 : 14,
-      zoomControl: false, attributionControl: false,
-      dragging: false, touchZoom: false, scrollWheelZoom: false,
-      doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false
-    });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, crossOrigin: true
-    }).addTo(ckMiniMap);
-    requestAnimationFrame(() => { try { ckMiniMap?.invalidateSize(false); } catch {} });
-  }).catch(() => { /* Keep styled fallback grid */ });
+  const url = window.PapalitaLiveMap?.staticUrl;
+  if (!url) return;
+  const size = v => Math.max(100, Math.min(1280, Math.round(v)));
+  const image = document.createElement('img');
+  image.alt = '';
+  image.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover';
+  image.onload = () => host.classList.add('is-live');
+  image.onerror = () => image.remove(); // Keep styled fallback grid
+  image.src = url(target[0], target[1], hasPin ? 15 : 13, size(host.clientWidth), size(host.clientHeight));
+  host.append(image);
 }
 const promoBox = (c, barangay) => {
   const allActive = activeVouchers();
@@ -1210,7 +1181,7 @@ function confirmPlaceOrder(rows) {
     d.innerHTML = `<div><h2 id="ck-confirm-title">Place this order?</h2>
       <p>Please check the details before confirming.</p>
       <dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      <div class="ck-confirm-acts"><button type="button" value="no" autofocus>Cancel</button><button type="button" value="yes" class="ok">Confirm</button></div><small>v4</small></div>`;
+      <div class="ck-confirm-acts"><button type="button" value="no" autofocus>Cancel</button><button type="button" value="yes" class="ok">Confirm</button></div></div>`;
     const tap = e => { const b = e.target.closest?.('button'); if (b && d.contains(b)) d.close(b.value); };
     window.addEventListener('click', tap, true);
     d.addEventListener('close', () => window.removeEventListener('click', tap, true), { once: true });
