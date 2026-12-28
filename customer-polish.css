@@ -850,3 +850,9 @@ body:has(.pn-shade){overflow:hidden}
 .ck-page .ck-dock-total small,.ck-page .ck-dock-total b{display:block}
 .ck-page .ck-dock-total b{font-size:18px;white-space:nowrap}
 .ck-page{padding-bottom:96px}
+
+/* The .view entry animation keeps a transform, which pins position:fixed children to the page
+   instead of the screen. Turn it off here so the Place order bar stays above the bottom nav. */
+.view.ck-page{animation:none;transform:none}
+.ck-page{padding-bottom:110px}
+.ck-page .ck-card.ck-voucher-card{padding:0}
