@@ -1,459 +1,662 @@
-/* Customer tracking & location picker. The server returns only the customer's active delivery. */
-(() => {
+/* =====================================================================
+   PAPALITA LIVE DELIVERY MAP — MapLibre GL JS (ZERO Leaflet, ZERO API Key)
+   Foodpanda-style Light <-> Dark 3D Vector Navigation Map
+   Drop-in replacement for js/live-delivery-map.js
+   API matched to Papalita app.js:
+     window.PapalitaLiveMap.open(order, db, isActiveFn)
+     window.PapalitaLiveMap.close()
+     window.PapalitaLiveMap.pickPin(startLngLat) -> Promise<[lng, lat] | null>
+     window.PapalitaLiveMap.staticUrl(lat, lng, zoom, width, height)
+   ===================================================================== */
+(function () {
   'use strict';
-  const base = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
-  let loading;
-  function leaflet() {
-    if (window.L?.map) return Promise.resolve(window.L);
-    if (loading) return loading;
-    const link = Object.assign(document.createElement('link'), {
-      rel: 'stylesheet', href: base + 'leaflet.css',
-      integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossOrigin: 'anonymous'
-    });
-    const script = Object.assign(document.createElement('script'), {
-      src: base + 'leaflet.js', integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=',
-      crossOrigin: 'anonymous'
-    });
-    loading = Promise.all([link, script].map(node => new Promise((resolve, reject) => {
-      node.onload = resolve;
-      node.onerror = () => reject(Error('The map could not load. Reopen it to retry.'));
-      document.head.append(node);
-    }))).then(() => window.L).catch(error => {
-      link.remove(); script.remove(); loading = null; throw error;
-    });
-    return loading;
+
+  var MAPLIBRE_JS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+  var MAPLIBRE_CSS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+
+  // Free CORS-enabled WebGL vector styles (no API key needed)
+  var STYLE_LIGHT = 'https://tiles.openfreemap.org/styles/liberty';
+  var STYLE_DARK = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+  var STYLE_DARK_FALLBACK = 'https://tiles.openfreemap.org/styles/fiord';
+
+  var DEFAULT_CENTER = [125.57647, 9.46501]; // Alegria, Surigao del Norte [lng, lat]
+  var RIDER_PITCH = 46;
+  var RIDER_BEARING = -14;
+
+  var SVG = {
+    back: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+    center: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    store: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    bike: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M12 2C7.8 2 4.5 5.2 4.5 9.2c0 5.4 6.5 11.7 6.8 12 .4.4 1 .4 1.4 0 .3-.3 6.8-6.6 6.8-12C19.5 5.2 16.2 2 12 2zm0 10a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6z"/></svg>'
+  };
+
+  var libPromise = null;
+  var activeDialog = null;
+  var activeMap = null;
+  var pollTimer = null;
+  var styleFallbackUsed = false;
+  var themeObserver = null;
+
+  function isAppDark() {
+    return document.documentElement.classList.contains('dark');
   }
 
-  const riderIcon = `<svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
-    <g stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M8 38h18l9-10h12l10 16-10 6H19z" fill="#15a653"/>
-      <path d="M27 13c9-5 17 1 16 9l-5 3-4 8 9 7H32l-11-9z" fill="#0c8c47"/>
-      <path d="M6 24h16v15H6z" fill="#21b45c"/>
-      <circle cx="17" cy="49" r="10" fill="#142b26"/><circle cx="51" cy="49" r="10" fill="#142b26"/>
-    </g>
-    <g stroke="#173b2a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="17" cy="49" r="9" fill="#182b25"/><circle cx="51" cy="49" r="9" fill="#182b25"/>
-      <circle cx="17" cy="49" r="4" fill="#e3e9e6"/><circle cx="51" cy="49" r="4" fill="#e3e9e6"/>
-      <path d="M8 39h21l8-9h8l10 10-10 6H27l-9 3z" fill="#16a34a"/>
-      <path d="M46 27l5 22m-8-22h5" fill="none"/>
-      <rect x="6" y="24" width="17" height="15" rx="3" fill="#30c56b"/><path d="M7 29h15" fill="none"/>
-      <path d="M30 23c-4 2-8 8-7 13l12 4 1 7h8l-3-13-7-3 2-6" fill="#149b52"/>
-      <path d="M30 36l11 3 1 8h-8l-1-6-8-3z" fill="#243834"/>
-      <path d="M32 25l8 4 7-2" fill="none"/>
-      <circle cx="35" cy="18" r="8" fill="#18a653"/><path d="M35 17h9l-2 5h-5" fill="#d5f7ee"/>
-    </g></svg>`;
-
-  const redPinIcon = `<svg viewBox="0 0 34 44" width="34" height="44" aria-hidden="true">
-    <path d="M17 42S2 25 2 16a15 15 0 1 1 30 0c0 9-15 26-15 26z" fill="#dc2626" stroke="#fff" stroke-width="2.5"/>
-    <circle cx="17" cy="16" r="5.5" fill="#fff"/></svg>`;
-
-  const storeIcon = `<svg viewBox="0 0 34 44" width="32" height="40" aria-hidden="true">
-    <path d="M17 42S2 25 2 16a15 15 0 1 1 30 0c0 9-15 26-15 26z" fill="#087f32" stroke="#fff" stroke-width="2"/>
-    <rect x="9" y="12" width="16" height="10" rx="2" fill="#fff"/></svg>`;
-
-  const active = new Set(['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery']);
-  const stepKeys = ['confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
-  const stepLabels = ['Confirmed', 'Preparing', 'Picked up', 'On the way', 'Delivered'];
-  const valid = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) &&
-    Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-  const point = (lat, lng) => valid(lat, lng) ? [lat, lng] : null;
-  let currentDialog;
-
-  function stepIndex(status) {
-    if (status === 'pending') return 0;
-    if (status === 'confirmed') return 0;
-    if (status === 'preparing') return 1;
-    if (status === 'ready') return 2;
-    if (status === 'out_for_delivery') return 3;
-    if (['delivered', 'completed'].includes(status)) return 4;
-    return -1;
+  function validCoord(lat, lng) {
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
   }
 
-  function open(order, db, isCurrent) {
-    if (currentDialog?.open) return;
-    const previous = document.activeElement;
-    const shortId = String(order?.order_code || order?.code || order?.id || '').slice(0, 8).toUpperCase();
-    const dialog = document.createElement('dialog');
-    dialog.className = 'papa-live-map-dialog';
-    dialog.setAttribute('aria-label', 'Track delivery on map');
-    dialog.innerHTML = `
-      <div class="papa-map-stage">
-        <div class="papa-live-map" aria-label="Delivery map"></div>
-        <span class="papa-map-crosshair" aria-hidden="true" hidden></span>
-      </div>
-      <div class="papa-map-topbar">
-        <button class="papa-map-back-fab papa-map-back" type="button" autofocus aria-label="Back to order tracking">&lsaquo;</button>
-        <div class="papa-map-order-pill">Order #${shortId || 'LIVE'}</div>
-        <button class="papa-map-center-fab papa-map-center" type="button" aria-label="Fit rider and drop-off on map" hidden>&#9678;</button>
-      </div>
-      <div class="papa-map-sheet">
-        <div class="papa-map-handle" role="button" tabindex="0" aria-label="Expand or collapse sheet"></div>
-        <div class="papa-map-live-row">
-          <span class="papa-live-badge"><span class="papa-live-dot"></span><span class="papa-live-text">Live</span></span>
-          <span class="papa-eta-big" hidden></span>
-        </div>
-        <h2>Delivery tracking</h2>
-        <p class="papa-map-status" role="status">Loading delivery map&hellip;</p>
-        <div class="papa-finding-pill" hidden><span class="papa-spinner"></span><span>Finding you a rider&hellip;</span></div>
-        <div class="papa-steps" aria-label="Delivery progress">
-          ${stepLabels.map((lbl, i) => `<div class="papa-step" data-step="${i}"><div class="papa-step-bar"></div><span class="papa-step-label">${lbl}</span></div>`).join('')}
-        </div>
-        <div class="papa-map-collapsible">
-          <div class="papa-rider-card" hidden>
-            <div class="papa-rider-info">
-              <div class="papa-rider-avatar">R</div>
-              <div>
-                <div class="papa-rider-name">Assigned Rider</div>
-                <div class="papa-rider-meta"></div>
-              </div>
-            </div>
-            <div class="papa-rider-actions">
-              <a class="papa-rider-btn papa-rider-call" href="#" hidden>Call</a>
-            </div>
-          </div>
-          <div class="papa-card papa-timeline-card">
-            <h3>Order status</h3>
-            <ol class="papa-timeline">
-              ${['Order confirmed','Preparing your food','Rider picked up','On the way','Delivered'].map((lbl, i) => `<li data-line="${i}"><span>${lbl}</span><time></time></li>`).join('')}
-            </ol>
-          </div>
-          <div class="papa-card papa-route-card">
-            <div class="papa-from"><small>From</small><b></b></div>
-            <div class="papa-to"><small>To</small><b></b><span></span></div>
-          </div>
-          <p class="papa-map-guide" hidden>Dashed line shows the direct path toward your drop-off.</p>
-          <div class="papa-map-actions">
-            <button class="btn s sm papa-map-pin" type="button" hidden>Set drop-off pin</button>
-            <button class="btn s sm papa-map-use-center" type="button" hidden>Use map center</button>
-            <button class="btn p sm papa-map-save" type="button" hidden>Save pin</button>
-            <button class="btn s sm papa-map-cancel" type="button" hidden>Cancel</button>
-          </div>
-          <div class="papa-arrived-card" hidden>
-            <h3>Your food has arrived!</h3>
-            <p class="papa-map-guide" style="margin:0">Hope you enjoy your meal from Papalita.</p>
-            <div class="papa-stars" aria-label="Rate your delivery">
-              ${[1,2,3,4,5].map(n => `<button type="button" class="papa-star" data-star="${n}" aria-label="${n} star">&#9733;</button>`).join('')}
-            </div>
-            <button type="button" class="papa-map-confirm-btn papa-home-btn">Back to Home</button>
-          </div>
-        </div>
-      </div>`;
-    currentDialog = dialog;
-    document.body.append(dialog);
-    dialog.showModal();
+  function normalizeLngLat(value) {
+    if (!value) return null;
+    if (Array.isArray(value) && value.length >= 2) {
+      var a = Number(value[0]);
+      var b = Number(value[1]);
+      if (!validCoord(b, a)) return null;
+      return [a, b];
+    }
+    if (typeof value === 'object') {
+      var lat = Number(value.lat ?? value.latitude);
+      var lng = Number(value.lng ?? value.lon ?? value.longitude);
+      if (validCoord(lat, lng)) return [lng, lat];
+    }
+    return null;
+  }
 
-    const select = s => dialog.querySelector(s);
-    const sheet = select('.papa-map-sheet'), handle = select('.papa-map-handle');
-    const status = select('.papa-map-status'), heading = select('h2');
-    const finding = select('.papa-finding-pill'), etaEl = select('.papa-eta-big');
-    const riderCard = select('.papa-rider-card'), riderName = select('.papa-rider-name');
-    const riderMeta = select('.papa-rider-meta'), riderCall = select('.papa-rider-call');
-    const arrived = select('.papa-arrived-card');
-    const pin = select('.papa-map-pin'), save = select('.papa-map-save'), cancel = select('.papa-map-cancel');
-    const guide = select('.papa-map-guide'), center = select('.papa-map-center');
-    const useCenter = select('.papa-map-use-center'), crosshair = select('.papa-map-crosshair');
-    select('.papa-from b').textContent = order?.store_name || 'Papalita store';
-    select('.papa-to b').textContent = order?.address_label || 'Your drop-off';
-    select('.papa-to span').textContent = typeof order?.delivery_address === 'string' ? order.delivery_address : '';
-    const clock = date => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    // Only times of status changes seen while this screen is open; no invented history.
-    const seenAt = {};
-    let lastIndex = null;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let L, map, rider, home, storeMarker, line, frame, timer, expiry, resize;
-    let busy = false, editing = false, draft, snapshot, fitted = false;
-    let errorMessage = '', tilesUnavailable = false, loadingMap = true, mapError = '';
-
-    const alive = () => dialog.open && isCurrent();
-    const destination = () => draft || point(snapshot?.drop_lat, snapshot?.drop_lng);
-    const storePos = () => point(snapshot?.store_lat ?? order?.store_lat, snapshot?.store_lng ?? order?.store_lng);
-    const gps = () => document.hidden ? null : point(snapshot?.rider_lat, snapshot?.rider_lng);
-
-    handle.onclick = () => sheet.classList.toggle('is-collapsed');
-    dialog.querySelectorAll('.papa-star').forEach(btn => {
-      btn.onclick = () => {
-        const n = Number(btn.dataset.star);
-        dialog.querySelectorAll('.papa-star').forEach(b => {
-          b.classList.toggle('is-on', Number(b.dataset.star) <= n);
-        });
+  function loadMapLibre() {
+    if (window.maplibregl) return Promise.resolve(window.maplibregl);
+    if (libPromise) return libPromise;
+    libPromise = new Promise(function (resolve, reject) {
+      if (!document.querySelector('link[data-pp-maplibre]')) {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = MAPLIBRE_CSS;
+        link.setAttribute('data-pp-maplibre', '1');
+        document.head.appendChild(link);
+      }
+      injectStyles();
+      var existing = document.querySelector('script[data-pp-maplibre]');
+      if (existing) {
+        existing.addEventListener('load', function () { resolve(window.maplibregl); });
+        existing.addEventListener('error', reject);
+        return;
+      }
+      var script = document.createElement('script');
+      script.src = MAPLIBRE_JS;
+      script.async = true;
+      script.setAttribute('data-pp-maplibre', '1');
+      script.onload = function () {
+        if (window.maplibregl) resolve(window.maplibregl);
+        else reject(new Error('MapLibre failed to initialize.'));
       };
+      script.onerror = function () { reject(new Error('Could not load vector map engine.')); };
+      document.head.appendChild(script);
     });
-    select('.papa-home-btn').onclick = () => {
-      dialog.close();
-      if (window.location.hash !== '#/' && window.location.hash !== '') window.location.hash = '#/';
+    return libPromise;
+  }
+
+  function injectStyles() {
+    if (document.getElementById('pp-maplibre-ui-css')) return;
+    var css = document.createElement('style');
+    css.id = 'pp-maplibre-ui-css';
+    css.textContent = [
+      '.papa-live-map-dialog{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:100dvh;margin:0;padding:0;border:0;overflow:hidden;z-index:200;background:#e7f1ea;color:#0d2116;font-family:inherit;}',
+      '.papa-live-map-dialog.is-dark{background:#09140d;color:#eef6f0;}',
+      '.papa-live-map-dialog[open]{display:block;}',
+      '.papa-live-map-dialog::backdrop{background:rgba(5,14,9,0.55);backdrop-filter:blur(8px);}',
+      '.papa-ml-wrap{position:absolute;inset:0;}',
+      '.papa-ml-map{position:absolute;inset:0;transition:opacity .28s ease;}',
+      '.papa-ml-map.is-switching{opacity:.52;}',
+      '.papa-ml-top{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;z-index:12;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;}',
+      '.papa-ml-top>*{pointer-events:auto;}',
+      '.papa-ml-fab{min-width:42px;height:42px;padding:0 12px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:800;border:1px solid rgba(255,255,255,0.65);background:rgba(255,255,255,0.72);color:#0d2116;box-shadow:0 8px 24px -10px rgba(6,38,18,0.42),inset 0 1px 0 rgba(255,255,255,0.85);backdrop-filter:blur(22px) saturate(185%);-webkit-backdrop-filter:blur(22px) saturate(185%);cursor:pointer;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-fab{border-color:rgba(255,255,255,0.18);background:rgba(12,28,19,0.72);color:#eef6f0;box-shadow:0 10px 26px -10px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,255,255,0.12);}',
+      '.papa-ml-pill{max-width:56vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:9px 14px;border-radius:9999px;font-size:12px;font-weight:800;border:1px solid rgba(255,255,255,0.68);background:rgba(255,255,255,0.74);color:#0d2116;box-shadow:0 8px 24px -10px rgba(6,38,18,0.35);backdrop-filter:blur(22px) saturate(185%);-webkit-backdrop-filter:blur(22px) saturate(185%);}',
+      '.papa-live-map-dialog.is-dark .papa-ml-pill{border-color:rgba(255,255,255,0.18);background:rgba(12,28,19,0.74);color:#eef6f0;}',
+      '.papa-ml-side{position:absolute;right:12px;bottom:calc(182px + env(safe-area-inset-bottom,0px));z-index:12;display:flex;flex-direction:column;gap:8px;}',
+      '.papa-ml-side.is-picker{bottom:calc(148px + env(safe-area-inset-bottom,0px));}',
+      '.papa-ml-sheet{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:12;border-radius:24px;padding:16px;border:1px solid rgba(255,255,255,0.72);background:rgba(255,255,255,0.76);color:#0d2116;box-shadow:0 18px 42px -18px rgba(6,38,18,0.45),inset 0 1px 0 rgba(255,255,255,0.9);backdrop-filter:blur(26px) saturate(190%);-webkit-backdrop-filter:blur(26px) saturate(190%);}',
+      '.papa-live-map-dialog.is-dark .papa-ml-sheet{border-color:rgba(255,255,255,0.16);background:rgba(13,29,20,0.78);color:#eef6f0;box-shadow:0 20px 46px -18px rgba(0,0,0,0.65),inset 0 1px 0 rgba(255,255,255,0.12);}',
+      '.papa-ml-row{display:flex;align-items:center;justify-content:space-between;gap:12px;}',
+      '.papa-ml-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:9999px;font-size:11px;font-weight:800;background:rgba(8,127,50,0.12);color:#087f32;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-badge{background:rgba(34,229,107,0.16);color:#4ef08a;}',
+      '.papa-ml-dot{width:8px;height:8px;border-radius:9999px;background:currentColor;box-shadow:0 0 0 4px rgba(8,127,50,0.18);}',
+      '.papa-ml-title{margin:8px 0 3px;font-size:18px;font-weight:800;line-height:1.2;}',
+      '.papa-ml-sub{margin:0;font-size:12.5px;opacity:.76;line-height:1.35;}',
+      '.papa-ml-eta{flex-shrink:0;text-align:right;padding:7px 12px;border-radius:14px;background:rgba(8,127,50,0.1);color:#087f32;font-size:11px;font-weight:700;}',
+      '.papa-ml-eta b{display:block;font-size:17px;line-height:1.1;font-variant-numeric:tabular-nums;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-eta{background:rgba(34,229,107,0.14);color:#4ef08a;}',
+      '.papa-ml-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px;}',
+      '.papa-ml-step{height:5px;border-radius:9999px;background:rgba(16,42,26,0.14);}',
+      '.papa-live-map-dialog.is-dark .papa-ml-step{background:rgba(255,255,255,0.16);}',
+      '.papa-ml-step.on{background:#087f32;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-step.on{background:#22e56b;}',
+      '.papa-ml-btn{margin-top:12px;width:100%;min-height:46px;border-radius:9999px;border:0;background:linear-gradient(135deg,#087f32,#0ba342);color:#ffffff;font-size:14px;font-weight:800;box-shadow:0 10px 24px -10px rgba(8,127,50,0.6);cursor:pointer;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-btn{background:linear-gradient(135deg,#22e56b,#14b854);color:#041a0c;}',
+      '.papa-ml-pin{position:relative;display:flex;align-items:center;justify-content:center;border-radius:9999px;border:3px solid #fff;box-shadow:0 10px 24px rgba(0,0,0,0.38);}',
+      '.papa-ml-pulse{position:absolute;inset:-9px;border-radius:9999px;border:2px solid #087f32;background:rgba(8,127,50,0.2);animation:papaMlPulse 1.9s ease-out infinite;pointer-events:none;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-pulse{border-color:#22e56b;background:rgba(34,229,107,0.22);}',
+      '@keyframes papaMlPulse{0%{transform:scale(.68);opacity:.95;}100%{transform:scale(1.65);opacity:0;}}',
+      '.papa-ml-crosshair{position:absolute;top:50%;left:50%;z-index:10;transform:translate(-50%,-92%);color:#087f32;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.4));pointer-events:none;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-crosshair{color:#22e56b;}',
+      '.papa-ml-crosshair::after{content:"";position:absolute;left:50%;bottom:-3px;width:10px;height:4px;transform:translateX(-50%);border-radius:9999px;background:rgba(0,0,0,0.35);}',
+      '.papa-ml-map .maplibregl-ctrl-attrib{font-size:10px!important;background:rgba(255,255,255,0.65)!important;border-top-left-radius:8px;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-map .maplibregl-ctrl-attrib{background:rgba(9,20,13,0.65)!important;color:#c7ddd0!important;}',
+      '.papa-live-map-dialog.is-dark .papa-ml-map .maplibregl-ctrl-attrib a{color:#c7ddd0!important;}'
+    ].join('\n');
+    document.head.appendChild(css);
+  }
+
+  function makePin(bg, fg, border, svg, size, pulse) {
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'position:relative;width:' + size + 'px;height:' + size + 'px;display:flex;align-items:center;justify-content:center;';
+    if (pulse) {
+      var ring = document.createElement('span');
+      ring.className = 'papa-ml-pulse';
+      wrap.appendChild(ring);
+    }
+    var dot = document.createElement('div');
+    dot.className = 'papa-ml-pin';
+    dot.style.cssText += 'width:' + size + 'px;height:' + size + 'px;background:' + bg + ';color:' + fg + ';border-color:' + border + ';z-index:2;';
+    dot.innerHTML = svg;
+    wrap.appendChild(dot);
+    return wrap;
+  }
+
+  function haversineKm(a, b) {
+    var toRad = Math.PI / 180;
+    var dLat = (b[1] - a[1]) * toRad;
+    var dLng = (b[0] - a[0]) * toRad;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a[1] * toRad) * Math.cos(b[1] * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+
+  function fetchRoute(from, to) {
+    var url = 'https://router.project-osrm.org/route/v1/driving/' +
+      from[0] + ',' + from[1] + ';' + to[0] + ',' + to[1] +
+      '?overview=full&geometries=geojson';
+    return fetch(url)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var route = data && data.routes && data.routes[0];
+        if (!route || !route.geometry || !route.geometry.coordinates) return null;
+        return {
+          coords: route.geometry.coordinates,
+          km: route.distance ? route.distance / 1000 : haversineKm(from, to),
+          minutes: route.duration ? Math.max(3, Math.round(route.duration / 60)) : null
+        };
+      })
+      .catch(function () { return null; });
+  }
+
+  function applyRouteLayers(map, coords, dark) {
+    var accent = dark ? '#22e56b' : '#087f32';
+    var glow = dark ? 'rgba(34,229,107,0.34)' : 'rgba(8,127,50,0.24)';
+    var geo = {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: coords }
     };
-
-    function clearGPS() {
-      if (snapshot) snapshot = { ...snapshot, rider_lat: null, rider_lng: null };
-      paint(); describe();
-    }
-
-    function fit() {
-      const points = [destination(), gps(), storePos()].filter(Boolean);
-      if (points.length === 1) map.setView(points[0], 16);
-      if (points.length >= 2) map.fitBounds(points, { paddingTopLeft: [48, 86], paddingBottomRight: [48, 60], maxZoom: 16, animate: !reduced.matches });
-    }
-
-    function paint() {
-      if (!map) return;
-      const target = destination(), position = gps(), shop = storePos();
-      if (shop && !storeMarker) {
-        storeMarker = L.marker(shop, {
-          icon: L.divIcon({ html: storeIcon, className: 'papa-map-marker', iconSize: [32, 40], iconAnchor: [16, 39] }),
-          title: 'Store'
-        }).addTo(map);
-      }
-      if (target) {
-        if (!home) home = L.marker(target, {
-          icon: L.divIcon({ html: redPinIcon + '<span class="papa-map-pin-label">Drop-off</span>', className: 'papa-map-marker', iconSize: [34, 44], iconAnchor: [17, 43] }),
-          title: 'Drop-off'
-        }).addTo(map);
-        else home.setLatLng(target);
-      } else if (home) { home.remove(); home = null; }
-
-      cancelAnimationFrame(frame);
-      if (position) {
-        if (!rider) rider = L.marker(position, {
-          icon: L.divIcon({ html: riderIcon, className: 'papa-map-marker', iconSize: [60, 60], iconAnchor: [30, 48] }),
-          title: 'Assigned rider', zIndexOffset: 500
-        }).addTo(map);
-        else if (reduced.matches) rider.setLatLng(position);
-        else {
-          const from = rider.getLatLng(), start = performance.now();
-          if (from.lat !== position[0] || from.lng !== position[1]) {
-            const move = now => {
-              const f = Math.min(1, (now - start) / 650);
-              rider.setLatLng([from.lat + (position[0] - from.lat) * f, from.lng + (position[1] - from.lng) * f]);
-              if (line && target) line.setLatLngs([rider.getLatLng(), target]);
-              if (f < 1) frame = requestAnimationFrame(move);
-            };
-            frame = requestAnimationFrame(move);
-          }
-        }
-      } else if (rider) { rider.remove(); rider = null; }
-
-      if (target && position) {
-        const endpoints = [rider.getLatLng(), target];
-        if (!line) line = L.polyline(endpoints, { color: '#087f32', weight: 4, dashArray: '7 8', interactive: false }).addTo(map);
-        else line.setLatLngs(endpoints);
-      } else if (line) { line.remove(); line = null; }
-      guide.hidden = !(target && position);
-      center.hidden = !(target || position);
-      if (!fitted && (target || position)) { fit(); fitted = true; }
-    }
-
-    function describe() {
-      const phase = snapshot?.status || order?.status;
-      const complete = ['completed', 'delivered', 'refunded'].includes(phase);
-      const title = phase ? window.PapalitaOrderStatus?.copy({ status: phase, fulfillment: 'delivery' })[0] : null;
-      heading.textContent = title || 'Delivery tracking';
-      const idx = stepIndex(phase);
-      dialog.querySelectorAll('.papa-step').forEach(el => {
-        const i = Number(el.dataset.step);
-        el.classList.toggle('is-done', idx >= 0 && i < idx);
-        el.classList.toggle('is-active', idx >= 0 && i === idx);
+    var src = map.getSource('pp-live-route');
+    if (src) {
+      src.setData(geo);
+    } else {
+      map.addSource('pp-live-route', { type: 'geojson', data: geo });
+      map.addLayer({
+        id: 'pp-live-route-glow',
+        type: 'line',
+        source: 'pp-live-route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': glow, 'line-width': 14, 'line-blur': 4 }
       });
-      if (snapshot?.status && idx >= 0) {
-        if (lastIndex !== null && idx > lastIndex) seenAt[idx] = clock(new Date());
-        lastIndex = idx;
-      }
-      select('.papa-timeline-card').hidden = phase === 'cancelled';
-      dialog.querySelectorAll('.papa-timeline li').forEach(el => {
-        const i = Number(el.dataset.line);
-        el.classList.toggle('is-done', idx >= 0 && (i < idx || (complete && i === idx)));
-        el.classList.toggle('is-active', !complete && i === idx);
-        el.querySelector('time').textContent = seenAt[i] || '';
+      map.addLayer({
+        id: 'pp-live-route-line',
+        type: 'line',
+        source: 'pp-live-route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': accent, 'line-width': 6 }
       });
-      finding.hidden = !(active.has(phase) && snapshot && !snapshot.assigned && !gps() && !editing);
-      const eta = snapshot?.eta_minutes;
-      if (Number.isFinite(eta) && eta > 0 && !complete) {
-        const minutes = Math.round(eta) || 1;
-        etaEl.innerHTML = `<b>${minutes}</b> min<small>Arriving ${clock(new Date(Date.now() + minutes * 60000))}</small>`;
+    }
+    if (map.getLayer('pp-live-route-glow')) map.setPaintProperty('pp-live-route-glow', 'line-color', glow);
+    if (map.getLayer('pp-live-route-line')) map.setPaintProperty('pp-live-route-line', 'line-color', accent);
+  }
+
+  function close() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (themeObserver) { themeObserver.disconnect(); themeObserver = null; }
+    if (activeMap) {
+      try { activeMap.remove(); } catch (e) {}
+      activeMap = null;
+    }
+    if (activeDialog) {
+      try { if (activeDialog.open) activeDialog.close(); } catch (e) {}
+      activeDialog.remove();
+      activeDialog = null;
+    }
+  }
+
+  function createDialog(dark) {
+    close();
+    injectStyles();
+    var dialog = document.createElement('dialog');
+    dialog.className = 'papa-live-map-dialog' + (dark ? ' is-dark' : '');
+    dialog.setAttribute('aria-label', 'Papalita live delivery map');
+    dialog.innerHTML = '<div class="papa-ml-wrap"><div class="papa-ml-map"></div></div>';
+    document.body.appendChild(dialog);
+    activeDialog = dialog;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    return dialog;
+  }
+
+  function getStyleUrl(dark) {
+    if (!dark) return STYLE_LIGHT;
+    return styleFallbackUsed ? STYLE_DARK_FALLBACK : STYLE_DARK;
+  }
+
+  function extractOrderPoint(order, keys) {
+    if (!order) return null;
+    for (var i = 0; i < keys.length; i++) {
+      var val = order[keys[i]];
+      var pt = normalizeLngLat(val);
+      if (pt) return pt;
+    }
+    return null;
+  }
+
+  function statusMeta(raw) {
+    var s = String(raw || '').toLowerCase();
+    if (s.indexOf('deliver') !== -1 || s.indexOf('complet') !== -1) return { step: 4, label: 'Delivered', title: 'Your order has arrived' };
+    if (s.indexOf('way') !== -1 || s.indexOf('transit') !== -1 || s.indexOf('pick') !== -1 || s.indexOf('out') !== -1) return { step: 3, label: 'On the way', title: 'Rider is heading to you' };
+    if (s.indexOf('prep') !== -1 || s.indexOf('cook') !== -1 || s.indexOf('ready') !== -1) return { step: 2, label: 'Preparing', title: 'Store is preparing your order' };
+    return { step: 1, label: 'Confirmed', title: 'Order confirmed' };
+  }
+
+  async function open(order, db, isActiveFn) {
+    var dark = isAppDark();
+    var is3D = true;
+    var dialog = createDialog(dark);
+    var mapEl = dialog.querySelector('.papa-ml-map');
+
+    var top = document.createElement('div');
+    top.className = 'papa-ml-top';
+    top.innerHTML =
+      '<button type="button" class="papa-ml-fab" data-ml="close" aria-label="Back">' + SVG.back + '</button>' +
+      '<div class="papa-ml-pill">' + escapeHtml(order && order.store_name ? order.store_name : 'Live Delivery Map') + '</div>' +
+      '<button type="button" class="papa-ml-fab" data-ml="theme" aria-label="Toggle map light or dark mode">' + (dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>') + '</button>';
+    dialog.appendChild(top);
+
+    var side = document.createElement('div');
+    side.className = 'papa-ml-side';
+    side.innerHTML =
+      '<button type="button" class="papa-ml-fab" data-ml="tilt" aria-label="Toggle 2D or 3D view">3D</button>' +
+      '<button type="button" class="papa-ml-fab" data-ml="center" aria-label="Recenter map">' + SVG.center + '</button>';
+    dialog.appendChild(side);
+
+    var meta = statusMeta(order && order.status);
+    var sheet = document.createElement('div');
+    sheet.className = 'papa-ml-sheet';
+    sheet.innerHTML =
+      '<div class="papa-ml-row">' +
+        '<div>' +
+          '<span class="papa-ml-badge"><span class="papa-ml-dot"></span><span data-ml="badge">' + meta.label + '</span></span>' +
+          '<h2 class="papa-ml-title" data-ml="title">' + meta.title + '</h2>' +
+          '<p class="papa-ml-sub" data-ml="sub">' + escapeHtml(order && order.delivery_address ? order.delivery_address : 'Alegria, Surigao del Norte') + '</p>' +
+        '</div>' +
+        '<div class="papa-ml-eta" data-ml="eta" hidden><b>--</b>min</div>' +
+      '</div>' +
+      '<div class="papa-ml-steps">' +
+        [1, 2, 3, 4].map(function (i) { return '<span class="papa-ml-step' + (i <= meta.step ? ' on' : '') + '"></span>'; }).join('') +
+      '</div>';
+    dialog.appendChild(sheet);
+
+    dialog.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+    dialog.querySelector('[data-ml="close"]').addEventListener('click', close);
+
+    var storePt = extractOrderPoint(order, ['store_pin', 'pickup_pin', 'store_location']) ||
+      (validCoord(Number(order && order.store_lat), Number(order && order.store_lng)) ? [Number(order.store_lng), Number(order.store_lat)] : null);
+    var destPt = extractOrderPoint(order, ['delivery_pin', 'dropoff_pin', 'pin', 'customer_pin']) ||
+      (validCoord(Number(order && order.delivery_lat), Number(order && order.delivery_lng)) ? [Number(order.delivery_lng), Number(order.delivery_lat)] : null);
+    var riderPt = extractOrderPoint(order, ['rider_pin', 'rider_location']) ||
+      (validCoord(Number(order && order.rider_lat), Number(order && order.rider_lng)) ? [Number(order.rider_lng), Number(order.rider_lat)] : null);
+
+    var maplibregl;
+    try {
+      maplibregl = await loadMapLibre();
+    } catch (err) {
+      sheet.querySelector('[data-ml="sub"]').textContent = err.message || 'Could not load live vector map.';
+      return;
+    }
+    if (activeDialog !== dialog) return;
+
+    var initialCenter = riderPt || destPt || storePt || DEFAULT_CENTER;
+    var map = new maplibregl.Map({
+      container: mapEl,
+      style: getStyleUrl(dark),
+      center: initialCenter,
+      zoom: 15.2,
+      pitch: RIDER_PITCH,
+      bearing: RIDER_BEARING,
+      attributionControl: true
+    });
+    activeMap = map;
+
+    var storeMarker = null;
+    var destMarker = null;
+    var riderMarker = null;
+    var lastRouteCoords = null;
+
+    function syncMarkers() {
+      if (storeMarker) { storeMarker.remove(); storeMarker = null; }
+      if (destMarker) { destMarker.remove(); destMarker = null; }
+      if (riderMarker) { riderMarker.remove(); riderMarker = null; }
+      var border = dark ? '#08140d' : '#ffffff';
+      var accent = dark ? '#22e56b' : '#087f32';
+      var accentInk = dark ? '#041a0c' : '#ffffff';
+      if (storePt) {
+        storeMarker = new maplibregl.Marker({ element: makePin(accent, accentInk, border, SVG.store, 34, false) }).setLngLat(storePt).addTo(map);
+      }
+      if (destPt) {
+        destMarker = new maplibregl.Marker({ element: makePin(dark ? '#ffffff' : '#102418', dark ? '#08140d' : '#ffffff', border, SVG.home, 34, false) }).setLngLat(destPt).addTo(map);
+      }
+      if (riderPt) {
+        riderMarker = new maplibregl.Marker({ element: makePin(accent, accentInk, border, SVG.bike, 40, true) }).setLngLat(riderPt).addTo(map);
+      }
+    }
+
+    function fitView() {
+      var pts = [storePt, destPt, riderPt].filter(Boolean);
+      var pitch = is3D ? RIDER_PITCH : 0;
+      var bearing = is3D ? RIDER_BEARING : 0;
+      if (pts.length >= 2) {
+        var bounds = new maplibregl.LngLatBounds(pts[0], pts[0]);
+        pts.forEach(function (p) { bounds.extend(p); });
+        map.fitBounds(bounds, {
+          padding: { top: 82, bottom: 210, left: 46, right: 46 },
+          maxZoom: 16.5,
+          pitch: pitch,
+          bearing: bearing,
+          duration: 600
+        });
+      } else {
+        map.flyTo({ center: pts[0] || DEFAULT_CENTER, zoom: 15.5, pitch: pitch, bearing: bearing, duration: 600 });
+      }
+    }
+
+    async function refreshRoute() {
+      var start = riderPt || storePt;
+      if (!start || !destPt) return;
+      var res = await fetchRoute(start, destPt);
+      if (!res || activeMap !== map) return;
+      lastRouteCoords = res.coords;
+      if (map.isStyleLoaded()) applyRouteLayers(map, lastRouteCoords, dark);
+      var etaEl = sheet.querySelector('[data-ml="eta"]');
+      if (etaEl && res.minutes) {
         etaEl.hidden = false;
-      } else { etaEl.hidden = true; }
-
-      const hasRider = !!(snapshot?.rider_name || snapshot?.assigned);
-      riderCard.hidden = !hasRider || editing || complete || phase === 'cancelled';
-      if (hasRider) {
-        riderName.textContent = snapshot.rider_name || 'Papalita Rider';
-        const metaParts = [];
-        if (snapshot.rider_vehicle) metaParts.push(snapshot.rider_vehicle);
-        if (snapshot.rider_plate) metaParts.push(snapshot.rider_plate);
-        if (snapshot.rider_rating) metaParts.push(`★ ${snapshot.rider_rating}`);
-        riderMeta.textContent = metaParts.join(' · ') || 'On the way with your order';
-        if (snapshot.rider_phone) {
-          riderCall.href = 'tel:' + String(snapshot.rider_phone).replace(/[^\d+]/g, '');
-          riderCall.hidden = false;
-        } else riderCall.hidden = true;
-      }
-
-      arrived.hidden = !['completed', 'delivered'].includes(phase);
-      const message = mapError || errorMessage || (loadingMap ? 'Loading delivery map…' : editing
-        ? (draft ? 'Check that the pin matches your delivery address.' : 'Tap your drop-off or move the map and choose its center.')
-        : gps() ? 'Your rider is on the way.'
-        : phase === 'out_for_delivery' ? (snapshot?.assigned ? 'Waiting for a recent rider GPS update.' : 'Waiting for Papalita to assign a rider.')
-        : complete || phase === 'cancelled' ? 'Live location sharing has ended.'
-        : 'Rider location appears when delivery starts and the rider shares GPS.');
-      const copy = message + (tilesUnavailable ? ' Map tiles may be unavailable.' : '');
-      if (status.textContent !== copy) status.textContent = copy;
-      pin.hidden = !map || editing || !active.has(phase) || !!order.deliveryPricing;
-      pin.textContent = destination() ? 'Change drop-off pin' : 'Set drop-off pin';
-      useCenter.hidden = crosshair.hidden = !editing;
-      useCenter.disabled = busy;
-      save.hidden = !editing; save.disabled = !draft || busy; cancel.hidden = !editing;
-    }
-
-    async function sync(write) {
-      if (!alive() || busy) return;
-      busy = true; describe();
-      const started = performance.now();
-      try {
-        const args = { p_order_id: order.id };
-        if (write) [args.p_drop_lat, args.p_drop_lng] = write;
-        const { data, error } = await db.rpc('papalita_tracking_customer', args);
-        if (!alive()) return;
-        if (error?.code === 'PGRST202') throw Error('Live delivery setup is required. Contact Papalita support.');
-        if (error?.code === '42501') throw Error('This delivery map is unavailable for your account.');
-        if (error || !data?.status) throw Error(write ? 'Could not save the drop-off pin. Try again.' : 'Tracking is unavailable. Retrying…');
-        clearTimeout(expiry);
-        const lifetime = Math.min(60000, Number(data.fresh_for_ms) || 0) - (performance.now() - started);
-        snapshot = lifetime > 0 ? data : { ...data, rider_lat: null, rider_lng: null };
-        if (gps()) expiry = setTimeout(clearGPS, lifetime);
-        errorMessage = '';
-        if (write || !active.has(data.status)) { editing = false; draft = null; }
-      } catch (error) {
-        if (!alive()) return;
-        if (!write && snapshot) snapshot = { ...snapshot, rider_lat: null, rider_lng: null };
-        errorMessage = error.message;
-      } finally {
-        busy = false;
-        if (alive()) { paint(); describe(); }
+        etaEl.innerHTML = '<b>' + res.minutes + '</b>min · ' + res.km.toFixed(1) + ' km';
       }
     }
 
-    select('.papa-map-back').onclick = () => dialog.close();
-    center.onclick = fit;
-    pin.onclick = () => { editing = true; errorMessage = ''; describe(); useCenter.focus(); };
-    function choosePoint(coords) {
-      if (!editing || busy) return;
-      draft = point(coords.lat, coords.lng);
-      paint(); describe();
+    function applyTheme(nextDark) {
+      dark = nextDark;
+      dialog.classList.toggle('is-dark', dark);
+      var themeBtn = dialog.querySelector('[data-ml="theme"]');
+      if (themeBtn) themeBtn.innerHTML = dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>';
+      mapEl.classList.add('is-switching');
+      map.setStyle(getStyleUrl(dark));
     }
-    useCenter.onclick = () => choosePoint(map.getCenter());
-    cancel.onclick = () => { editing = false; draft = null; errorMessage = ''; paint(); describe(); };
-    save.onclick = () => { if (draft) void sync(draft); };
-    const leave = () => { if (!isCurrent() && dialog.open) dialog.close(); };
-    const resume = () => { if (document.hidden) clearGPS(); else if (alive()) void sync(); };
-    window.addEventListener('hashchange', leave);
-    document.addEventListener('visibilitychange', resume);
-    dialog.addEventListener('close', () => {
-      clearInterval(timer); clearTimeout(expiry); cancelAnimationFrame(frame); resize?.disconnect(); map?.remove();
-      window.removeEventListener('hashchange', leave);
-      document.removeEventListener('visibilitychange', resume);
-      dialog.remove(); currentDialog = null;
-      if (previous?.isConnected) previous.focus();
-    }, { once: true });
 
-    void sync();
-    timer = setInterval(() => { leave(); if (!document.hidden) void sync(); }, 5000);
-    leaflet().then(leafletApi => {
-      if (!alive()) { leave(); return; }
-      L = leafletApi;
-      map = L.map(select('.papa-live-map'), { zoomControl: false, zoomSnap: .5 }).setView([9.4671, 125.5744], 14);
-      resize = new ResizeObserver(() => map.invalidateSize({ pan: false }));
-      resize.observe(select('.papa-map-stage'));
-      L.control.zoom({ position: 'topright' }).addTo(map);
-      const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '&copy; OpenStreetMap'
-      });
-      tiles.on('tileerror', () => { tilesUnavailable = true; describe(); }).on('load', () => { tilesUnavailable = false; describe(); });
-      tiles.addTo(map);
-      map.on('click', event => choosePoint(event.latlng));
-      loadingMap = false; paint(); describe();
-    }).catch(error => { if (alive()) { mapError = error.message; describe(); } });
+    map.on('style.load', function () {
+      mapEl.classList.remove('is-switching');
+      syncMarkers();
+      if (lastRouteCoords) applyRouteLayers(map, lastRouteCoords, dark);
+    });
+    map.on('load', function () {
+      syncMarkers();
+      fitView();
+      refreshRoute();
+    });
+    map.on('error', function () {
+      if (dark && !styleFallbackUsed) {
+        styleFallbackUsed = true;
+        map.setStyle(STYLE_DARK_FALLBACK);
+      }
+    });
+
+    dialog.querySelector('[data-ml="theme"]').addEventListener('click', function () { applyTheme(!dark); });
+    dialog.querySelector('[data-ml="tilt"]').addEventListener('click', function (e) {
+      is3D = !is3D;
+      e.currentTarget.textContent = is3D ? '3D' : '2D';
+      fitView();
+    });
+    dialog.querySelector('[data-ml="center"]').addEventListener('click', fitView);
+
+    // Poll live order status / rider coordinates safely via Supabase client when available
+    if (db && order && order.id) {
+      pollTimer = setInterval(async function () {
+        if (typeof isActiveFn === 'function' && !isActiveFn()) { close(); return; }
+        try {
+          var q = await db.from('orders').select('*').eq('id', order.id).maybeSingle();
+          if (q && q.data) {
+            var m = statusMeta(q.data.status);
+            var bEl = sheet.querySelector('[data-ml="badge"]');
+            var tEl = sheet.querySelector('[data-ml="title"]');
+            if (bEl) bEl.textContent = m.label;
+            if (tEl) tEl.textContent = m.title;
+            sheet.querySelectorAll('.papa-ml-step').forEach(function (el, idx) { el.classList.toggle('on', idx < m.step); });
+            var nextRider = extractOrderPoint(q.data, ['rider_pin', 'rider_location']) ||
+              (validCoord(Number(q.data.rider_lat), Number(q.data.rider_lng)) ? [Number(q.data.rider_lng), Number(q.data.rider_lat)] : null);
+            if (nextRider) {
+              riderPt = nextRider;
+              if (riderMarker) riderMarker.setLngLat(riderPt);
+              else syncMarkers();
+              refreshRoute();
+            }
+          }
+        } catch (e) {}
+      }, 6000);
+    }
   }
 
   function pickPin(start) {
-    if (!valid(start?.[1], start?.[0])) return Promise.reject(Error('Delivery map is not configured.'));
-    return new Promise(resolve => {
-      const dialog = document.createElement('dialog');
-      dialog.className = 'papa-live-map-dialog';
-      dialog.setAttribute('aria-label', 'Set delivery pin');
-      dialog.innerHTML = `
-        <div class="papa-map-stage">
-          <div class="papa-live-map" aria-label="Delivery address map"></div>
-          <span class="papa-pick-pin" aria-hidden="true">${redPinIcon}</span>
-        </div>
-        <div class="papa-map-topbar">
-          <button class="papa-map-back-fab papa-map-back" type="button" autofocus aria-label="Back to checkout">&lsaquo;</button>
-          <form class="papa-map-search-wrap" role="search">
-            <input class="papa-map-search-input" type="search" placeholder="Search for an address or place" aria-label="Search address">
-            <button class="papa-map-search-btn" type="submit">Go</button>
-          </form>
-        </div>
-        <div class="papa-map-sheet">
-          <div class="papa-map-handle"></div>
-          <h2>Set your delivery pin</h2>
-          <p class="papa-map-status" role="status">Loading the map&hellip;</p>
-          <button class="papa-map-confirm-btn" type="button" data-use-pin disabled>Confirm location</button>
-        </div>`;
-      document.body.append(dialog);
-      dialog.showModal();
-      const status = dialog.querySelector('.papa-map-status');
-      const confirm = dialog.querySelector('[data-use-pin]');
-      const searchForm = dialog.querySelector('.papa-map-search-wrap');
-      const searchInput = dialog.querySelector('.papa-map-search-input');
-      let map, selected, tilesReady = false;
-      const leave = () => dialog.close();
-      window.addEventListener('hashchange', leave);
-      dialog.querySelector('.papa-map-back').onclick = leave;
-      confirm.onclick = () => {
-        if (!map || !tilesReady) return;
-        const { lat, lng } = map.getCenter();
-        selected = [lng, lat];
-        dialog.close();
-      };
-      searchForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const q = searchInput.value.trim();
-        if (!q || !map) return;
-        status.textContent = 'Searching address…';
-        try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q + ', Philippines')}`);
-          const data = await res.json();
-          if (data && data[0]) {
-            const lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
-            map.setView([lat, lon], 17);
-            status.textContent = data[0].display_name || 'Move the map to fine-tune the red pin.';
-          } else {
-            status.textContent = 'Address not found. Move the map manually to set the pin.';
-          }
-        } catch {
-          status.textContent = 'Search unavailable right now. Move the map manually.';
+    return new Promise(async function (resolve) {
+      var settled = false;
+      function done(val) {
+        if (settled) return;
+        settled = true;
+        close();
+        resolve(val);
+      }
+
+      var dark = isAppDark();
+      var is3D = false;
+      var dialog = createDialog(dark);
+      var mapEl = dialog.querySelector('.papa-ml-map');
+
+      var crosshair = document.createElement('div');
+      crosshair.className = 'papa-ml-crosshair';
+      crosshair.innerHTML = SVG.pin;
+      dialog.appendChild(crosshair);
+
+      var top = document.createElement('div');
+      top.className = 'papa-ml-top';
+      top.innerHTML =
+        '<button type="button" class="papa-ml-fab" data-ml="cancel" aria-label="Cancel">' + SVG.back + '</button>' +
+        '<div class="papa-ml-pill">Move map to pin drop-off</div>' +
+        '<button type="button" class="papa-ml-fab" data-ml="theme" aria-label="Toggle map light or dark mode">' + (dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>') + '</button>';
+      dialog.appendChild(top);
+
+      var side = document.createElement('div');
+      side.className = 'papa-ml-side is-picker';
+      side.innerHTML = '<button type="button" class="papa-ml-fab" data-ml="tilt" aria-label="Toggle 2D or 3D">2D</button>';
+      dialog.appendChild(side);
+
+      var sheet = document.createElement('div');
+      sheet.className = 'papa-ml-sheet';
+      sheet.innerHTML =
+        '<div class="papa-ml-row"><div><b style="font-size:15px">Pin exact drop-off</b><p class="papa-ml-sub" data-ml="coords">Drag the vector map under the green pin.</p></div></div>' +
+        '<button type="button" class="papa-ml-btn" data-ml="confirm">Confirm this location</button>';
+      dialog.appendChild(sheet);
+
+      dialog.addEventListener('cancel', function (e) { e.preventDefault(); done(null); });
+      dialog.querySelector('[data-ml="cancel"]').addEventListener('click', function () { done(null); });
+
+      var maplibregl;
+      try {
+        maplibregl = await loadMapLibre();
+      } catch (err) {
+        done(null);
+        return;
+      }
+      if (activeDialog !== dialog) { done(null); return; }
+
+      var startPt = normalizeLngLat(start) || DEFAULT_CENTER;
+      var map = new maplibregl.Map({
+        container: mapEl,
+        style: getStyleUrl(dark),
+        center: startPt,
+        zoom: 16,
+        pitch: 0,
+        attributionControl: true
+      });
+      activeMap = map;
+
+      function updateCoordsText() {
+        var c = map.getCenter();
+        var el = sheet.querySelector('[data-ml="coords"]');
+        if (el) el.textContent = c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
+      }
+      map.on('move', updateCoordsText);
+      map.on('load', updateCoordsText);
+      map.on('error', function () {
+        if (dark && !styleFallbackUsed) {
+          styleFallbackUsed = true;
+          map.setStyle(STYLE_DARK_FALLBACK);
         }
-      };
-      dialog.addEventListener('close', () => {
-        window.removeEventListener('hashchange', leave);
-        map?.remove();
-        dialog.remove();
-        resolve(selected);
-      }, { once: true });
-      leaflet().then(L => {
-        if (!dialog.open) return;
-        map = L.map(dialog.querySelector('.papa-live-map'), { zoomControl: false }).setView([start[1], start[0]], 17);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19, attribution: '&copy; OpenStreetMap'
-        }).on('load', () => {
-          if (tilesReady) return;
-          tilesReady = true;
-          status.textContent = 'Move the map until the red pin is on your delivery address.';
-          confirm.disabled = false;
-        }).on('tileerror', () => {
-          if (!tilesReady) status.textContent = 'Map tiles could not load. Try again or use your phone location.';
-        }).addTo(map);
-      }).catch(error => { if (dialog.open) status.textContent = error.message; });
+      });
+
+      dialog.querySelector('[data-ml="theme"]').addEventListener('click', function (e) {
+        dark = !dark;
+        dialog.classList.toggle('is-dark', dark);
+        e.currentTarget.innerHTML = dark ? SVG.sun + '<span>Light</span>' : SVG.moon + '<span>Dark</span>';
+        map.setStyle(getStyleUrl(dark));
+      });
+      dialog.querySelector('[data-ml="tilt"]').addEventListener('click', function (e) {
+        is3D = !is3D;
+        e.currentTarget.textContent = is3D ? '3D' : '2D';
+        map.easeTo({ pitch: is3D ? 45 : 0, bearing: is3D ? -12 : 0, duration: 500 });
+      });
+      dialog.querySelector('[data-ml="confirm"]').addEventListener('click', function () {
+        var c = map.getCenter();
+        done([Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))]);
+      });
     });
   }
 
-  window.PapalitaLiveMap = { open, pickPin, close: () => { if (currentDialog?.open) currentDialog.close(); } };
+  function staticUrl(lat, lng, zoom) {
+    if (!validCoord(Number(lat), Number(lng))) return '';
+    var z = Math.max(10, Math.min(18, Math.round(Number(zoom) || 15)));
+    var latNum = Number(lat);
+    var lngNum = Number(lng);
+    var n = Math.pow(2, z);
+    var x = Math.floor(((lngNum + 180) / 360) * n);
+    var latRad = (latNum * Math.PI) / 180;
+    var y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+    var style = isAppDark() ? 'dark_all' : 'rastertiles/voyager';
+    return 'https://a.basemaps.cartocdn.com/' + style + '/' + z + '/' + x + '/' + y + '.png';
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+
+  function mountMiniMap(hostEl, opts) {
+    if (!hostEl) return null;
+    opts = opts || {};
+    var mode = opts.mode === 'pickup' ? 'pickup' : 'delivery';
+    var pt = normalizeLngLat(opts.center) ||
+      (validCoord(Number(opts.lat), Number(opts.lng)) ? [Number(opts.lng), Number(opts.lat)] : null) ||
+      DEFAULT_CENTER;
+    var zoom = Number(opts.zoom) || (mode === 'pickup' ? 16 : 15);
+    var interactive = Boolean(opts.interactive);
+    var dark = isAppDark();
+    var destroyed = false;
+    var miniMap = null;
+    var marker = null;
+    var obs = null;
+
+    loadMapLibre().then(function (maplibregl) {
+      if (destroyed || !hostEl.isConnected) return;
+      hostEl.classList.add('is-maplibre');
+      hostEl.innerHTML = '';
+
+      miniMap = new maplibregl.Map({
+        container: hostEl,
+        style: getStyleUrl(dark),
+        center: pt,
+        zoom: zoom,
+        pitch: mode === 'pickup' ? 32 : 0,
+        interactive: interactive,
+        attributionControl: false
+      });
+
+      function addMiniPin() {
+        if (!miniMap || destroyed) return;
+        if (marker) { marker.remove(); marker = null; }
+        var isDarkNow = isAppDark();
+        var accent = isDarkNow ? '#22e56b' : '#087f32';
+        var ink = isDarkNow ? '#041a0c' : '#ffffff';
+        var border = isDarkNow ? '#08140d' : '#ffffff';
+        var svg = mode === 'pickup' ? SVG.store : SVG.home;
+        marker = new maplibregl.Marker({ element: makePin(accent, ink, border, svg, 30, mode === 'pickup') })
+          .setLngLat(pt)
+          .addTo(miniMap);
+      }
+
+      miniMap.on('load', addMiniPin);
+      miniMap.on('style.load', addMiniPin);
+      miniMap.on('error', function () {
+        if (isAppDark() && !styleFallbackUsed) {
+          styleFallbackUsed = true;
+          try { miniMap.setStyle(STYLE_DARK_FALLBACK); } catch (e) {}
+        }
+      });
+
+      obs = new MutationObserver(function () {
+        var nextDark = isAppDark();
+        if (nextDark === dark || !miniMap || destroyed) return;
+        dark = nextDark;
+        try { miniMap.setStyle(getStyleUrl(dark)); } catch (e) {}
+      });
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    }).catch(function () {});
+
+    return {
+      destroy: function () {
+        destroyed = true;
+        if (obs) { obs.disconnect(); obs = null; }
+        if (marker) { try { marker.remove(); } catch (e) {} marker = null; }
+        if (miniMap) { try { miniMap.remove(); } catch (e) {} miniMap = null; }
+      },
+      setPoint: function (nextLat, nextLng) {
+        if (!validCoord(Number(nextLat), Number(nextLng))) return;
+        pt = [Number(nextLng), Number(nextLat)];
+        if (marker) marker.setLngLat(pt);
+        if (miniMap) miniMap.flyTo({ center: pt, zoom: zoom, duration: 500 });
+      }
+    };
+  }
+
+  window.PapalitaLiveMap = {
+    open: open,
+    close: close,
+    pickPin: pickPin,
+    staticUrl: staticUrl,
+    mountMiniMap: mountMiniMap
+  };
 })();
