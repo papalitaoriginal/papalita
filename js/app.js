@@ -730,12 +730,12 @@ const promoBox = (c, barangay) => {
   const subCls = S.promo ? (c.perr ? 'ck-v-err' : 'ck-v-save') : 'ck-v-sub';
   return `<section class="ck-card ck-voucher-card" aria-labelledby="pp-checkout-vouchers">
     <button type="button" class="ck-voucher-row" data-a="choosevoucher" id="pp-checkout-vouchers">
-      <span class="ck-voucher-ic" aria-hidden="true">${ic('ticket', 20)}</span>
+      <span class="ck-voucher-ic" aria-hidden="true">${ic('ticket', 20)}<small>Voucher</small></span>
       <span class="ck-voucher-copy">
         <b class="ck-v-title">${esc(title)}</b>
         <small class="${subCls}">${esc(sub)}</small>
       </span>
-      <span class="ck-chev" aria-hidden="true">${ic('chev', 18)}</span>
+      <span class="ck-v-btn" aria-hidden="true">${S.promo ? 'Change' : 'Select'}</span>
     </button>
     ${S.promo ? `<div class="ck-voucher-foot">
       <span class="ck-code-chip">${ic('ticket', 13)}${esc(S.promo)}</span>
@@ -1201,6 +1201,23 @@ async function placeOrder() {
     if (btn?.isConnected) render();
   } finally { checkoutBusy = false; }
 }
+// "Place this order?" review. Every way of closing it (Cancel, Escape, Back) resolves.
+function confirmPlaceOrder(rows) {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'ck-confirm';
+    d.setAttribute('aria-labelledby', 'ck-confirm-title');
+    d.innerHTML = `<form method="dialog"><h2 id="ck-confirm-title">Place this order?</h2>
+      <p>Please check the details before confirming.</p>
+      <dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <div class="ck-confirm-acts"><button value="no" autofocus>Cancel</button><button value="yes" class="ok">Confirm</button></div></form>`;
+    const leave = () => d.close();
+    window.addEventListener('hashchange', leave);
+    d.addEventListener('close', () => { window.removeEventListener('hashchange', leave); d.remove(); resolve(d.returnValue === 'yes'); }, { once: true });
+    document.body.append(d);
+    d.showModal();
+  });
+}
 async function submitOrder() {
   const a = checkoutAddress(), barangay = addressBarangay(a);
   let c = calc(S.cart, S.promo, barangay);
@@ -1217,7 +1234,16 @@ async function submitOrder() {
   if (CK.pay !== 'cod') return toast('Only cash payment is available.');
   const db = window.PAPALITA_DB;
   if (!db) return toast('Supabase is unavailable. Please try again.');
-  const btn = $('#place'); btn.disabled = true; btn.classList.add('is-loading'); (btn.firstElementChild || btn).textContent = 'Placing order…';
+  const btn = $('#place');
+  const reviewer = S.user.id;
+  const confirmed = await confirmPlaceOrder([
+    CK.fulfillment === 'pickup' ? ['Order type', 'Self pick-up'] : ['Deliver to', a.label],
+    ['Pay with', payLabel()[0]],
+    ['Total', peso(c.total + (CK.tip || 0))]
+  ]);
+  if (!confirmed || S.user.id !== reviewer) return;
+  if (!btn.isConnected) return toast('Checkout changed. Review your order and try again.');
+  btn.disabled = true; btn.classList.add('is-loading'); (btn.firstElementChild || btn).textContent = 'Placing order…';
   const customer = S.user.id;
   const reviewedTotal=Number(btn.dataset.total??(c.total+CK.tip)), reviewedPromo=S.promo;
   const reviewedCart = checkoutCartStamp();
@@ -2211,7 +2237,7 @@ const A = {
     const order=ORD(b.dataset.id), uid=S.user.id;
     if(!order || orderStatus.mode(order)!=='delivery')return;
     if(!window.PapalitaLiveMap){toast('Live map could not load. Refresh to retry.');return;}
-    window.PapalitaLiveMap.open(order,authDB(),()=>S.user.in&&S.user.id===uid&&curPath()==='/track/'+order.id);
+    window.PapalitaLiveMap.open({...order,store_name:R(order.rid)?.name,delivery_address:order.addr},authDB(),()=>S.user.in&&S.user.id===uid&&curPath()==='/track/'+order.id);
   },
   tip: b => { CK.tip = +b.dataset.v; render(); },
   receipt: b => {
