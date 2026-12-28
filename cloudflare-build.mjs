@@ -7,7 +7,7 @@ const layouts = {
     optional: [
       'rider.html', 'rider.webmanifest', 'rider-sw.js', 'offline.html', '_routes.json',
       'privacy.html', 'terms.html', 'delete-account.html', 'account-deletion.html',
-      'customer-auth.css', 'customer-polish.css', 'merchant-wharf-theme.css', 'store-subscriptions.css',
+      'customer-auth.css', 'customer-glass.css', 'customer-polish.css', 'merchant-wharf-theme.css', 'store-subscriptions.css',
       'js/customer-data.js', 'js/customer-install.js', 'js/customer-legal.js', 'js/customer-motion.js',
       'js/dropoff-payments.js', 'js/live-delivery-map.js', 'js/notifications.js', 'js/order-status.js',
       'js/partner-admin.js', 'js/product-options.js', 'js/store-subscriptions.js', 'js/supabase.js'
