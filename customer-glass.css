@@ -1353,3 +1353,156 @@ dialog#papalitaLegal .legal-footer button {
 @media (prefers-reduced-motion: reduce) {
   .pp-ambient i { animation: none !important; }
 }
+
+/* ---------- 13. DELIVERY ENHANCEMENTS & 12% SERVICE FEE ---------- */
+.pp-open-toggle.is-active {
+  background: #087f32 !important;
+  border-color: #087f32 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 14px rgba(8, 127, 50, 0.28) !important;
+}
+html.dark .pp-open-toggle.is-active {
+  background: #22c55e !important;
+  border-color: #22c55e !important;
+  color: #07140c !important;
+}
+.pp-store-eta {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--or) !important;
+  line-height: 1.3;
+}
+.card.big.pp-hidden-closed {
+  display: none !important;
+}
+.pp-deals-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(226, 247, 232, 0.85), rgba(255, 255, 255, 0.68));
+  border: 1px solid rgba(8, 127, 50, 0.22);
+  box-shadow: var(--glass-highlight), 0 8px 20px -10px rgba(8, 72, 32, 0.16);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  color: #0f2417;
+  text-decoration: none;
+}
+html.dark .pp-deals-bar {
+  background: linear-gradient(135deg, rgba(16, 48, 28, 0.85), rgba(14, 28, 19, 0.7));
+  border-color: rgba(74, 222, 128, 0.28);
+  color: #f4faf6;
+}
+.pp-deals-bar b {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pp-deals-bar small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--mu);
+}
+.pp-deals-cta {
+  flex: none;
+  padding: 7px 13px;
+  border-radius: 9999px;
+  background: #087f32;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+html.dark .pp-deals-cta {
+  background: #22c55e;
+  color: #07140c;
+}
+
+.pp-quick-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pp-note-chip {
+  min-height: 32px;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink) !important;
+  background: var(--sf) !important;
+  border: 1px solid var(--glass-border-subtle) !important;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.pp-note-chip:hover,
+.pp-note-chip.on {
+  background: var(--or-s) !important;
+  border-color: var(--or) !important;
+  color: var(--or) !important;
+}
+
+.pp-pay-pref {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.pp-pay-pref-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.pp-pay-pref-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pp-pay-pref-btn {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--sf);
+  border: 1px solid var(--glass-border-subtle);
+  color: var(--ink);
+}
+.pp-pay-pref-btn.on {
+  background: #087f32 !important;
+  border-color: #087f32 !important;
+  color: #ffffff !important;
+}
+html.dark .pp-pay-pref-btn.on {
+  background: #22c55e !important;
+  border-color: #22c55e !important;
+  color: #07140c !important;
+}
+.pp-pay-pref small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--mu);
+}
+
+.pp-fee-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pp-fee-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--or) !important;
+}
+
