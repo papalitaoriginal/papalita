@@ -1,12 +1,12 @@
 /* ============================================================================
-   PAPALITA CUSTOMER APP â€” FULL MIDNIGHT GLASS & MORNING MIST DESIGN
+   PAPALITA CUSTOMER APP — MIDNIGHT GLASS & MORNING MIST DESIGN
    File: customer-glass.css
 
-   Matches the exact visual design & layout geometry of the Papalita glass
-   redesign: floating pill navbar, inset-padded frosted glass cards, rounded
-   floating mobile bottom dock, crisp Bricolage Grotesque + Plus Jakarta Sans
-   typography, dark/light theme toggle, sleek hero, vouchers, checkout dock,
-   live tracking sheet, notifications, and split glass auth screen.
+   Matches the sleek dark emerald Midnight Glass 3-screen visual mockup and
+   the Papalita website: layered glowing botanical orbs, translucent frosted
+   glass cards, rounded-2xl floating navbar, crisp lime (#d5f68c) accents,
+   floating rounded mobile bottom dock, clean checkout dock, and Morning Mist
+   light mode toggle.
 
    Zero edits required to app.js, Supabase, checkout, or tracking logic.
    ============================================================================ */
@@ -225,24 +225,25 @@ h1, h2, h3, h4,
   100% { transform: translate3d(5%, -5%, 0) scale(1.06); }
 }
 
-/* ---------- 3. FLOATING PILL NAVBAR (DESKTOP) & MOBILE HEADER ---------- */
+/* ---------- 3. FLOATING GLASS NAVBAR (DESKTOP) & MOBILE HEADER ---------- */
 @media (min-width: 1024px) {
   body:not(.authing) .topbar,
   .topbar {
     position: sticky !important;
     top: 14px !important;
     z-index: 50 !important;
-    max-width: 1168px !important;
+    max-width: 1200px !important;
+    height: 64px !important;
     margin: 14px auto 0 !important;
-    padding: 8px 12px 8px 14px !important;
-    border-radius: 9999px !important;
+    padding: 0 20px !important;
+    border-radius: 16px !important;
     background: var(--glass-bg-nav) !important;
     border: 1px solid var(--glass-border) !important;
-    box-shadow: var(--glass-highlight), 0 14px 40px -20px rgba(0, 0, 0, 0.5) !important;
+    box-shadow: var(--glass-highlight), 0 12px 36px -18px rgba(0, 0, 0, 0.45) !important;
     backdrop-filter: blur(24px) saturate(160%) !important;
     -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
     color: var(--ink) !important;
-    gap: 12px !important;
+    gap: 16px !important;
   }
 }
 
@@ -272,15 +273,15 @@ h1, h2, h3, h4,
 }
 .topbar nav a {
   color: var(--mu) !important;
-  font-size: 13px !important;
+  font-size: 13.5px !important;
   font-weight: 500 !important;
-  padding: 8px 14px !important;
-  border-radius: 9999px !important;
+  padding: 8px 13px !important;
+  border-radius: 12px !important;
   transition: background 180ms ease, color 180ms ease;
 }
 .topbar nav a:hover {
-  background: var(--sf) !important;
-  color: var(--ink) !important;
+  background: transparent !important;
+  color: var(--or) !important;
 }
 .topbar nav a.on {
   background: var(--or-s) !important;
@@ -418,16 +419,45 @@ html:not(.dark) .pp-theme-toggle .icon-sun { display: none; }
   box-shadow: none !important;
 }
 
-/* ---------- 4. MODERN FROSTED HERO ---------- */
+/* ---------- 4. OPEN-AIR WEBSITE HERO SPLIT + FLOATING GLASS CAROUSEL ---------- */
 .pp-hero {
-  background: var(--glass-bg) !important;
-  border: 1px solid var(--glass-border) !important;
-  border-radius: 28px !important;
-  box-shadow: var(--glass-highlight), var(--glass-shadow) !important;
-  backdrop-filter: blur(24px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
-  padding: clamp(20px, 3.5vw, 40px) !important;
-  gap: clamp(18px, 3vw, 34px) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: clamp(18px, 3vw, 34px) 0 clamp(14px, 2vw, 24px) !important;
+  gap: clamp(22px, 3.5vw, 40px) !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+@media (max-width: 720px) {
+  .pp-hero {
+    grid-template-columns: 1fr !important;
+    gap: 20px !important;
+    padding: 12px 0 8px !important;
+  }
+  .pp-hero-visual {
+    height: 230px !important;
+  }
+  .pp-hero h1 {
+    font-size: clamp(32px, 9.2vw, 44px) !important;
+    line-height: 1.04 !important;
+    letter-spacing: -0.035em !important;
+    max-width: none !important;
+  }
+  .pp-hero-copy > p {
+    font-size: 14.5px !important;
+    line-height: 1.6 !important;
+    max-width: 40ch !important;
+    margin: 12px 0 18px !important;
+  }
+  .pp-hero .btn {
+    min-height: 46px !important;
+    padding: 0 22px !important;
+    font-size: 13.5px !important;
+  }
 }
 .pp-hero::before {
   display: none !important;
@@ -435,7 +465,9 @@ html:not(.dark) .pp-theme-toggle .icon-sun { display: none; }
 .pp-hero h1 {
   color: var(--ink) !important;
   font-weight: 700 !important;
-  letter-spacing: -0.03em !important;
+  letter-spacing: -0.04em !important;
+  line-height: 1.03 !important;
+  max-width: 11ch;
 }
 .pp-hero h1 em,
 .pp-auth-pitch h2 em {
@@ -443,27 +475,38 @@ html:not(.dark) .pp-theme-toggle .icon-sun { display: none; }
   font-style: normal !important;
 }
 .pp-kicker {
-  color: var(--or) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.02em !important;
+  color: var(--mu) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
   text-transform: none !important;
-  margin-bottom: 10px !important;
+  margin-bottom: 14px !important;
 }
 .pp-kicker::before {
   display: none !important;
 }
 .pp-hero-copy > p {
   color: var(--mu) !important;
-  font-size: 14.5px !important;
+  font-size: 15.5px !important;
   line-height: 1.65 !important;
+  max-width: 42ch !important;
+}
+.pp-hero-visual {
+  padding: 10px !important;
+  border-radius: 28px !important;
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-highlight), var(--glass-shadow) !important;
+  backdrop-filter: blur(22px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  height: 310px !important;
 }
 .pp-food-slides,
 .pp-hero-logo {
-  border-radius: 22px !important;
+  border-radius: 20px !important;
   background: var(--sf) !important;
-  border: 1px solid var(--glass-border) !important;
-  box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.55) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 .pp-food-caption {
   padding: 40px 18px 16px !important;
@@ -502,7 +545,8 @@ html:not(.dark) .pp-theme-toggle .icon-sun { display: none; }
   box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--or) 45%, transparent),
               inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
 }
-.card .add {
+.card .add,
+.popular-grid > .card .add {
   width: 34px !important;
   height: 34px !important;
   min-width: 34px !important;
@@ -557,7 +601,6 @@ html:not(.dark) .pp-theme-toggle .icon-sun { display: none; }
   color: var(--mu) !important;
 }
 
-/* Unified frosted search container + rounded-xl chips */
 .pp-home-search .sbox,
 .search .sbox {
   background: var(--glass-bg) !important;
@@ -926,7 +969,7 @@ html.dark .ph {
   backdrop-filter: blur(18px);
 }
 
-/* ---------- 9. CHECKOUT (ck-*) â€” FLOATING GLASS DOCK ---------- */
+/* ---------- 9. CHECKOUT (ck-*) — FLOATING GLASS DOCK ---------- */
 .view.ck-page,
 .ck-page {
   animation: none !important;
