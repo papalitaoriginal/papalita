@@ -6,7 +6,7 @@
 
 <title>Papalita — Good Food, Good Mood.</title>
 <meta name="description" content="Food delivery and catering in Alegria, Surigao del Norte.">
-<meta name="theme-color" content="#087F32">
+<meta name="theme-color" content="#004430">
 
 <script src="js/customer-install.js?v=20261107-customer-v5"></script>
 
@@ -21,7 +21,7 @@
 
 <!-- Embedded complete Papalita stylesheet to prevent missing CSS -->
 <style id="papalita-complete-styles">
-:root{--or:#087F32;--or-d:#066A28;--or-s:#E3F1E7;--cream:#F0F7F2;--ink:#101318;--mu:#5B6677;--ln:#E9E7E0;--sf:#EFEEE9;--bg:#FBF9F4;--ok:#12926B;--er:#D92D20;--r:20px;--sh:0 6px 24px rgba(16,19,24,.08);--nav:76px;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+:root{--or:#006844;--or-d:#004430;--or-s:#E0EFE9;--cream:#EDF5F1;--ink:#062118;--mu:#496158;--ln:#D9E4DF;--sf:#E8F0EC;--bg:#F4F8F6;--ok:#00744C;--er:#D92D20;--r:20px;--sh:0 6px 24px rgba(0,56,39,.08);--nav:76px;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
 
 *{box-sizing:border-box;margin:0}html{-webkit-text-size-adjust:100%}
 
@@ -520,13 +520,13 @@ h2{font-size:21px;font-weight:800;letter-spacing:-.01em}h3{font-size:16px;font-w
 
 /* ===== Splash ===== */
 
-#splash{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 0%,#0B9A3E 0%,#087F32 45%,#056126 100%);color:#fff;transition:opacity .55s ease,transform .55s ease}
+#splash{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 0%,#047C50 0%,#006844 45%,#004430 100%);color:#fff;transition:opacity .55s ease,transform .55s ease}
 
 #splash.out{opacity:0;transform:scale(1.04);pointer-events:none}
 
 .sp-in{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:24px}
 
-.sp-logo{width:104px;height:104px;border-radius:32px;background:#fff;color:#087F32;display:grid;place-items:center;box-shadow:0 18px 50px rgba(0,0,0,.28);animation:splogo 1.2s cubic-bezier(.3,1.5,.5,1) both,spfloat 2.4s ease-in-out 1.2s infinite}
+.sp-logo{width:104px;height:104px;border-radius:32px;background:#fff;color:#006844;display:grid;place-items:center;box-shadow:0 18px 50px rgba(0,0,0,.28);animation:splogo 1.2s cubic-bezier(.3,1.5,.5,1) both,spfloat 2.4s ease-in-out 1.2s infinite}
 
 @keyframes splogo{from{transform:scale(.3) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}@keyframes spfloat{50%{transform:translateY(-6px)}}
 
@@ -610,9 +610,9 @@ body.authing{background:linear-gradient(180deg,var(--or-s) 0,var(--bg) 260px) no
 
 :root {
 
-  --or: #087F32;
+  --or: #006844;
 
-  --or-d: #066A28;
+  --or-d: #004430;
 
   --or-s: #E8F6EC;
 
@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261228-fpg10">
+<link rel="stylesheet" href="customer-glass.css?v=20261229-fpg14">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -2103,7 +2103,7 @@ main {
 <script src="js/supabase.js?v=20261112-store-availability"></script>
 <script src="js/customer-data.js?v=20261107-customer-v5"></script>
 <script src="js/order-status.js?v=20261107-customer-v5"></script>
-<script src="js/live-delivery-map.js?v=20261228-maplibre3"></script>
+<script src="js/live-delivery-map.js?v=20261229-maplibre4"></script>
 
 <script>
 (function () {
@@ -2784,7 +2784,7 @@ main {
   const syncMeta = () => {
     const isDark = document.documentElement.classList.contains('dark');
     const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.content = isDark ? '#08120c' : '#087F32';
+    if (m) m.content = isDark ? '#04100b' : '#004430';
     document.querySelectorAll('.pp-theme-toggle').forEach((btn) => {
       btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
       btn.setAttribute('aria-pressed', String(isDark));
@@ -3472,6 +3472,493 @@ main {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAll);
   else syncAll();
+})();
+</script>
+<script id="papalita-flash-clock">
+(() => {
+  const DISMISS_KEY = 'papalita-flash-clock-dismissed';
+  const CLOCK_SVG = `
+    <svg viewBox="0 0 54 54" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="ppClkBody" x1="10" y1="8" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#047c50"/>
+          <stop offset="55%" stop-color="#006844"/>
+          <stop offset="100%" stop-color="#004430"/>
+        </linearGradient>
+        <linearGradient id="ppClkFace" x1="14" y1="14" x2="38" y2="40" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="100%" stop-color="#dff0e8"/>
+        </linearGradient>
+      </defs>
+      <g class="pp-ring-wave" stroke="#006844" stroke-width="2.2" stroke-linecap="round">
+        <path d="M8.5 18.5c-2.2 3-3.1 6.8-2.4 10.6"/>
+        <path d="M4.8 20.8c-1.5 2.4-2.1 5.3-1.6 8.1" opacity="0.55"/>
+        <path d="M45.5 18.5c2.2 3 3.1 6.8 2.4 10.6"/>
+        <path d="M49.2 20.8c1.5 2.4 2.1 5.3 1.6 8.1" opacity="0.55"/>
+      </g>
+      <path d="M16 42l-3.2 5.2M38 42l3.2 5.2" stroke="#004430" stroke-width="3.2" stroke-linecap="round"/>
+      <ellipse cx="14.5" cy="12.5" rx="6.5" ry="4.3" transform="rotate(-34 14.5 12.5)" fill="url(#ppClkBody)"/>
+      <ellipse cx="39.5" cy="12.5" rx="6.5" ry="4.3" transform="rotate(34 39.5 12.5)" fill="url(#ppClkBody)"/>
+      <path d="M27 7v4.5M23.5 7h7" stroke="#004430" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="27" cy="29" r="16.5" fill="url(#ppClkBody)"/>
+      <circle cx="27" cy="29" r="12.6" fill="url(#ppClkFace)"/>
+      <circle cx="27" cy="19.5" r="1.1" fill="#004430" opacity="0.55"/>
+      <circle cx="36.5" cy="29" r="1.1" fill="#004430" opacity="0.55"/>
+      <circle cx="27" cy="38.5" r="1.1" fill="#004430" opacity="0.55"/>
+      <circle cx="17.5" cy="29" r="1.1" fill="#004430" opacity="0.55"/>
+      <path d="M27 29V22.5" stroke="#004430" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M27 29l5.2 2.8" stroke="#006844" stroke-width="2" stroke-linecap="round"/>
+      <path class="pp-sec-hand" d="M26 29l4.5-6.5" stroke="#047c50" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="27" cy="29" r="2.2" fill="#004430"/>
+      <path class="pp-clock-star" d="M44 8l1.2 2.6 2.8.4-2 2 .5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-2 2.8-.4z" fill="#f5b82e"/>
+      <path class="pp-clock-star is-b" d="M11 43l.9 1.9 2.1.3-1.5 1.4.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.4 2.1-.3z" fill="#fbbf24"/>
+    </svg>`;
+
+  function isDismissed() {
+    try { return sessionStorage.getItem(DISMISS_KEY) === '1'; }
+    catch { return false; }
+  }
+  function setDismissed() {
+    try { sessionStorage.setItem(DISMISS_KEY, '1'); }
+    catch {}
+  }
+
+  function isBrowsingRoute() {
+    if (document.body.classList.contains('authing') || document.body.classList.contains('pp-in-checkout')) return false;
+    const h = (location.hash.slice(1) || '/').split('?')[0];
+    return h === '/' || h === '' || h === '/discover' || h === '/categories' || h === '/favorites';
+  }
+
+  function getRealVoucherText() {
+    const voucher = document.querySelector('#pp-home-voucher:not([hidden])');
+    if (!voucher) return null;
+    const clockText = voucher.querySelector('[data-voucher-clock]')?.textContent?.trim() || '';
+    const code = voucher.querySelector('code')?.textContent?.trim() || '';
+    return { code, clockText };
+  }
+
+  function computeCountdown() {
+    const real = getRealVoucherText();
+    if (real && real.clockText) {
+      const nums = real.clockText.match(/\d+/g);
+      if (nums && nums.length >= 2) {
+        const mm = nums.length >= 3 ? String(Number(nums[0]) * 60 + Number(nums[1])).padStart(2, '0') : nums[0].padStart(2, '0');
+        const ss = nums[nums.length - 1].padStart(2, '0');
+        return { mm: mm.slice(-2), ss: ss.slice(-2), title: real.code ? `Use code ${real.code}` : 'Flash Deals', sub: 'Limited-time promo available now' };
+      }
+    }
+    const now = new Date();
+    const minsLeft = 59 - now.getMinutes();
+    const secsLeft = 59 - now.getSeconds();
+    return {
+      mm: String(minsLeft).padStart(2, '0'),
+      ss: String(secsLeft).padStart(2, '0'),
+      title: 'Flash Deals',
+      sub: 'Limited-time offers & vouchers'
+    };
+  }
+
+  let barEl = null;
+  let lastMM = '';
+  let lastSS = '';
+
+  function ensureBar() {
+    if (isDismissed() || !isBrowsingRoute()) {
+      if (barEl) { barEl.remove(); barEl = null; }
+      return;
+    }
+    if (!barEl || !barEl.isConnected) {
+      barEl = document.createElement('div');
+      barEl.className = 'pp-flash-bar';
+      barEl.id = 'pp-flash-bar';
+      barEl.setAttribute('role', 'region');
+      barEl.setAttribute('aria-label', 'Flash Deals countdown');
+      barEl.innerHTML = `
+        <span class="pp-flash-clock">${CLOCK_SVG}</span>
+        <div class="pp-flash-copy">
+          <b data-pp-flash-title>Flash Deals</b>
+          <small data-pp-flash-sub>Limited-time offers &amp; vouchers</small>
+        </div>
+        <div class="pp-flash-timer" aria-live="off">
+          <div class="pp-flash-box" data-pp-mm><span>00</span></div>
+          <span class="pp-flash-sep">:</span>
+          <div class="pp-flash-box" data-pp-ss><span>00</span></div>
+        </div>
+        <button type="button" class="pp-flash-close" aria-label="Close Flash Deals">&times;</button>`;
+      barEl.addEventListener('click', (e) => {
+        if (e.target.closest('.pp-flash-close')) return;
+        window.location.hash = '#/promos';
+      });
+      barEl.querySelector('.pp-flash-close').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDismissed();
+        barEl.classList.add('is-dismissing');
+        const old = barEl;
+        barEl = null;
+        setTimeout(() => old.remove(), 220);
+      });
+      document.body.appendChild(barEl);
+    }
+    updateClock();
+  }
+
+  function rollBox(box, nextVal) {
+    const span = box.querySelector('span');
+    if (!span) return;
+    span.textContent = nextVal;
+    box.classList.remove('is-tick');
+    void box.offsetWidth;
+    box.classList.add('is-tick');
+  }
+
+  function updateClock() {
+    if (!barEl || !barEl.isConnected) return;
+    const { mm, ss, title, sub } = computeCountdown();
+    const titleEl = barEl.querySelector('[data-pp-flash-title]');
+    const subEl = barEl.querySelector('[data-pp-flash-sub]');
+    if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+    if (subEl && subEl.textContent !== sub) subEl.textContent = sub;
+    if (mm !== lastMM) {
+      lastMM = mm;
+      rollBox(barEl.querySelector('[data-pp-mm]'), mm);
+    }
+    if (ss !== lastSS) {
+      lastSS = ss;
+      rollBox(barEl.querySelector('[data-pp-ss]'), ss);
+    }
+  }
+
+  function init() {
+    ensureBar();
+    window.addEventListener('hashchange', ensureBar);
+    setInterval(() => {
+      if (isDismissed()) return;
+      ensureBar();
+    }, 1000);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+<script id="papalita-enhancements-v14">
+(() => {
+  const RATING_KEY = 'papalita-order-ratings-v1';
+  const FEEDBACK_TAGS = ['Fast delivery', 'Warm & fresh', 'Friendly rider', 'Good packaging', 'Worth the price', 'Late delivery'];
+  const CLOCK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function loadRatings() {
+    try {
+      const obj = JSON.parse(localStorage.getItem(RATING_KEY) || '{}');
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch { return {}; }
+  }
+  function saveRatings(obj) {
+    try { localStorage.setItem(RATING_KEY, JSON.stringify(obj)); } catch {}
+  }
+
+  /* ---------------- #2: SCHEDULE FOR LATER TIME PICKER ---------------- */
+  let schedMode = 'asap'; // 'asap' | 'later'
+  let schedTime = '';
+
+  function formatTimeLabel(date) {
+    return date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
+  }
+  function buildSlots() {
+    const base = new Date();
+    base.setSeconds(0, 0);
+    const rem = 15 - (base.getMinutes() % 15);
+    base.setMinutes(base.getMinutes() + rem + 30);
+    const out = [];
+    for (let i = 0; i < 4; i++) {
+      const d = new Date(base.getTime() + i * 30 * 60000);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      out.push({ val: `${hh}:${mm}`, label: formatTimeLabel(d) });
+    }
+    return out;
+  }
+  function toDisplayTime(hhmm) {
+    if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return hhmm;
+    const [h, m] = hhmm.split(':').map(Number);
+    const d = new Date();
+    d.setHours(h, m, 0, 0);
+    return formatTimeLabel(d);
+  }
+  function syncScheduleToNote() {
+    const di = document.getElementById('di');
+    if (!di) return;
+    const cleaned = di.value.replace(/\s*\[Schedule:\s*[^\]]+\]/gi, '').trim();
+    const next = schedMode === 'later' && schedTime
+      ? (cleaned ? `${cleaned} [Schedule: Today, ${toDisplayTime(schedTime)}]` : `[Schedule: Today, ${toDisplayTime(schedTime)}]`)
+      : cleaned;
+    if (next !== di.value) {
+      di.value = next;
+      di.dispatchEvent(new Event('input', { bubbles: true }));
+      di.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  function enhanceSchedulePicker() {
+    const page = document.querySelector('.ck-page');
+    if (!page) return;
+    if (page.querySelector('.pp-schedule-card')) return;
+    const payRow = page.querySelector('.ck-pay-row');
+    const anchorCard = payRow?.closest('.ck-card') || page.querySelector('.ck-card');
+    if (!anchorCard) return;
+
+    const slots = buildSlots();
+    if (!schedTime) schedTime = slots[0]?.val || '';
+
+    const card = document.createElement('div');
+    card.className = 'pp-schedule-card';
+    card.innerHTML = `
+      <div class="pp-schedule-head">
+        <span class="pp-schedule-title">${CLOCK_ICO}<span>Delivery / pick-up time</span></span>
+        <span class="pp-schedule-badge" data-pp-sched-badge>${schedMode === 'later' && schedTime ? 'Today, ' + esc(toDisplayTime(schedTime)) : 'ASAP'}</span>
+      </div>
+      <div class="pp-schedule-seg" role="tablist">
+        <button type="button" data-pp-smode="asap" class="${schedMode === 'asap' ? 'on' : ''}">ASAP</button>
+        <button type="button" data-pp-smode="later" class="${schedMode === 'later' ? 'on' : ''}">Schedule for later</button>
+      </div>
+      <div class="pp-schedule-body" ${schedMode === 'later' ? '' : 'hidden'}>
+        <div class="pp-schedule-slots">
+          ${slots.map((s) => `<button type="button" class="pp-slot-btn ${schedTime === s.val ? 'on' : ''}" data-pp-slot="${esc(s.val)}">${esc(s.label)}</button>`).join('')}
+        </div>
+        <label class="pp-schedule-custom" style="margin-top:8px;">
+          <span>Custom time</span>
+          <input type="time" data-pp-custom-time value="${esc(schedTime)}">
+        </label>
+      </div>`;
+
+    anchorCard.parentNode.insertBefore(card, anchorCard);
+
+    const syncUI = () => {
+      const badge = card.querySelector('[data-pp-sched-badge]');
+      if (badge) badge.textContent = schedMode === 'later' && schedTime ? `Today, ${toDisplayTime(schedTime)}` : 'ASAP';
+      card.querySelectorAll('[data-pp-smode]').forEach((b) => b.classList.toggle('on', b.dataset.ppSmode === schedMode));
+      const body = card.querySelector('.pp-schedule-body');
+      if (body) body.hidden = schedMode !== 'later';
+      card.querySelectorAll('[data-pp-slot]').forEach((b) => b.classList.toggle('on', b.dataset.ppSlot === schedTime));
+      const inp = card.querySelector('[data-pp-custom-time]');
+      if (inp && inp.value !== schedTime) inp.value = schedTime;
+      syncScheduleToNote();
+    };
+
+    card.querySelectorAll('[data-pp-smode]').forEach((b) => b.addEventListener('click', () => {
+      schedMode = b.dataset.ppSmode;
+      syncUI();
+    }));
+    card.querySelectorAll('[data-pp-slot]').forEach((b) => b.addEventListener('click', () => {
+      schedTime = b.dataset.ppSlot;
+      schedMode = 'later';
+      syncUI();
+    }));
+    card.querySelector('[data-pp-custom-time]')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        schedTime = e.target.value;
+        schedMode = 'later';
+        syncUI();
+      }
+    });
+  }
+
+  /* ---------------- #4: ORDER RATING & QUICK FEEDBACK ---------------- */
+  function buildRateWidget(orderId, storeName, onSaved) {
+    const ratings = loadRatings();
+    const saved = ratings[orderId] || { stars: 0, tags: [], note: '' };
+    let stars = Number(saved.stars) || 0;
+    let tags = new Set(Array.isArray(saved.tags) ? saved.tags : []);
+    let note = saved.note || '';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pp-rate-card';
+    wrap.innerHTML = `
+      <div>
+        <h3>${stars ? 'Your order feedback' : 'Rate this order'}</h3>
+        <p class="pp-rate-sub">${stars ? 'Saved on this device for ' + esc(storeName) : 'How was your order from ' + esc(storeName) + '?'}</p>
+      </div>
+      <div class="pp-rate-stars" role="radiogroup" aria-label="Star rating">
+        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="pp-star-btn ${n <= stars ? 'on' : ''}" data-star="${n}" aria-label="${n} stars">&#9733;</button>`).join('')}
+      </div>
+      <div class="pp-rate-tags">
+        ${FEEDBACK_TAGS.map((t) => `<button type="button" class="pp-rate-tag ${tags.has(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}
+      </div>
+      <textarea class="pp-rate-note" placeholder="Short note about food or delivery (optional)…">${esc(note)}</textarea>
+      <button type="button" class="pp-rate-save" ${stars ? '' : 'disabled style="opacity:0.55;"'}>${stars ? 'Update feedback' : 'Save feedback'}</button>`;
+
+    const syncStars = () => {
+      wrap.querySelectorAll('.pp-star-btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.star) <= stars));
+      const saveBtn = wrap.querySelector('.pp-rate-save');
+      if (saveBtn) { saveBtn.disabled = stars < 1; saveBtn.style.opacity = stars < 1 ? '0.55' : '1'; }
+    };
+    wrap.querySelectorAll('.pp-star-btn').forEach((b) => b.addEventListener('click', () => {
+      stars = Number(b.dataset.star);
+      syncStars();
+    }));
+    wrap.querySelectorAll('.pp-rate-tag').forEach((b) => b.addEventListener('click', () => {
+      const t = b.dataset.tag;
+      if (tags.has(t)) tags.delete(t); else tags.add(t);
+      b.classList.toggle('on', tags.has(t));
+    }));
+    wrap.querySelector('.pp-rate-save').addEventListener('click', () => {
+      if (stars < 1) return;
+      const all = loadRatings();
+      all[orderId] = { stars, tags: [...tags], note: wrap.querySelector('.pp-rate-note').value.trim(), at: Date.now() };
+      saveRatings(all);
+      const btn = wrap.querySelector('.pp-rate-save');
+      btn.textContent = 'Feedback saved!';
+      if (typeof onSaved === 'function') onSaved(all[orderId]);
+      setTimeout(() => { btn.textContent = 'Update feedback'; }, 1600);
+    });
+    return wrap;
+  }
+
+  function openRateSheet(orderId, storeName) {
+    document.getElementById('pp-rate-ov')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'pp-rate-ov';
+    ov.className = 'pp-rate-ov';
+    ov.innerHTML = `<div class="pp-rate-sheet" role="dialog" aria-modal="true" aria-label="Rate order"></div>`;
+    const sheet = ov.querySelector('.pp-rate-sheet');
+    const close = () => ov.remove();
+    const widget = buildRateWidget(orderId, storeName, () => {
+      enhanceOrdersAndDetail();
+      setTimeout(close, 650);
+    });
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;justify-content:flex-end;';
+    head.innerHTML = '<button type="button" class="pn-icon-button" style="width:32px;height:32px;font-size:18px;color:var(--ink);background:var(--sf);border-color:var(--ln);" aria-label="Close">&times;</button>';
+    head.querySelector('button').addEventListener('click', close);
+    sheet.appendChild(head);
+    sheet.appendChild(widget);
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    document.body.appendChild(ov);
+  }
+
+  function enhanceOrdersAndDetail() {
+    const ratings = loadRatings();
+    // 1. /orders History completed cards
+    document.querySelectorAll('main#view .panel[data-a="odetail"]').forEach((card) => {
+      const orderId = card.dataset.id;
+      const isCompleted = Boolean(card.querySelector('.status.open'));
+      if (!orderId || !isCompleted) return;
+      const btnRow = card.querySelectorAll(':scope > .row')[1];
+      if (!btnRow) return;
+      const storeName = card.querySelector('h3')?.textContent?.trim() || 'Store';
+      const saved = ratings[orderId];
+      let trigger = btnRow.querySelector('.pp-rate-trigger');
+      if (!trigger) {
+        trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'pp-rate-trigger';
+        trigger.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openRateSheet(orderId, storeName);
+        });
+        btnRow.appendChild(trigger);
+      }
+      if (saved?.stars) {
+        trigger.classList.add('is-rated');
+        trigger.textContent = `★ ${saved.stars}/5`;
+      } else {
+        trigger.classList.remove('is-rated');
+        trigger.textContent = 'Rate order';
+      }
+    });
+
+    // 2. /order/:id detail page
+    const paper = document.querySelector('main#view article.pp-order-paper');
+    const path = (location.hash.slice(1) || '/').split('?')[0];
+    if (paper && /^\/order\/(.+)$/.test(path) && !document.querySelector('main#view .pp-rate-card')) {
+      const refId = paper.querySelector('.pp-order-ref')?.textContent?.trim() || path.replace('/order/', '');
+      const storeName = paper.querySelector('h2')?.textContent?.trim() || 'Store';
+      const doneText = document.querySelector('main#view .papa-timeline li:last-child.is-done, main#view .tl li.done:last-child');
+      const statusDone = /completed|delivered|picked up/i.test(document.querySelector('main#view')?.textContent || '');
+      if (doneText || statusDone) {
+        paper.parentNode.insertBefore(buildRateWidget(refId, storeName), paper.nextSibling);
+      }
+    }
+  }
+
+  /* ---------------- #5: SOLD OUT OVERLAY & STORE PREP TIME ---------------- */
+  function enhanceSoldOutAndPrep() {
+    // Menu item cards with real .pp-stock ("Sold out" / "Store closed")
+    document.querySelectorAll('.card').forEach((card) => {
+      const stockEl = card.querySelector('.pp-stock');
+      const ph = card.querySelector('.ph');
+      if (stockEl && ph && !ph.querySelector('.pp-soldout-badge')) {
+        const label = stockEl.textContent.trim() || 'Sold out';
+        const badge = document.createElement('span');
+        badge.className = 'pp-soldout-badge' + (/closed/i.test(label) ? ' is-closed' : '');
+        badge.textContent = label;
+        ph.appendChild(badge);
+      }
+    });
+
+    // Store page menu rows (.mi) with real .status.closed ("Sold out")
+    document.querySelectorAll('.mi').forEach((row) => {
+      const closed = row.querySelector('.status.closed');
+      const ph = row.querySelector('.ph');
+      if (closed && ph && !ph.querySelector('.pp-soldout-badge')) {
+        const badge = document.createElement('span');
+        badge.className = 'pp-soldout-badge';
+        badge.textContent = closed.textContent.trim() || 'Sold out';
+        ph.appendChild(badge);
+      }
+    });
+
+    // Open store cards (.card.big) — add subtle prep time pill
+    document.querySelectorAll('.card.big').forEach((card) => {
+      const stateText = card.querySelector('.pp-store-state')?.textContent || '';
+      const isClosed = /closed|unavailable/i.test(stateText);
+      const ph = card.querySelector('.ph');
+      if (ph && !isClosed && !ph.querySelector('.pp-store-prep-pill')) {
+        const prep = card.dataset.prep || '15–30 min est.';
+        const pill = document.createElement('span');
+        pill.className = 'pp-store-prep-pill';
+        pill.innerHTML = `${CLOCK_ICO}<span>${esc(prep)}</span>`;
+        ph.appendChild(pill);
+      }
+    });
+
+    // Store header (.fcard) — add prep time chip
+    const fcard = document.querySelector('main#view .fcard');
+    if (fcard && !fcard.querySelector('.pp-prep-chip')) {
+      const chip = document.createElement('span');
+      chip.className = 'pp-prep-chip';
+      chip.innerHTML = `${CLOCK_ICO}<span>Typical prep · 15–30 min est.</span>`;
+      const heading = fcard.querySelector('h1, h2');
+      if (heading && heading.nextSibling) fcard.insertBefore(chip, heading.nextSibling);
+      else fcard.appendChild(chip);
+    }
+  }
+
+  function syncV14() {
+    enhanceSchedulePicker();
+    enhanceOrdersAndDetail();
+    enhanceSoldOutAndPrep();
+  }
+
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        queued = false;
+        syncV14();
+      });
+    }, 160);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncV14);
+  else syncV14();
 })();
 </script>
 </body>
