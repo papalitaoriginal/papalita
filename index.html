@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261229-fpg14">
+<link rel="stylesheet" href="customer-glass.css?v=20261229-fpg15">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -3529,33 +3529,52 @@ main {
     return h === '/' || h === '' || h === '/discover' || h === '/categories' || h === '/favorites';
   }
 
-  function getRealVoucherText() {
-    const voucher = document.querySelector('#pp-home-voucher:not([hidden])');
-    if (!voucher) return null;
-    const clockText = voucher.querySelector('[data-voucher-clock]')?.textContent?.trim() || '';
-    const code = voucher.querySelector('code')?.textContent?.trim() || '';
-    return { code, clockText };
-  }
-
-  function computeCountdown() {
-    const real = getRealVoucherText();
-    if (real && real.clockText) {
-      const nums = real.clockText.match(/\d+/g);
-      if (nums && nums.length >= 2) {
-        const mm = nums.length >= 3 ? String(Number(nums[0]) * 60 + Number(nums[1])).padStart(2, '0') : nums[0].padStart(2, '0');
-        const ss = nums[nums.length - 1].padStart(2, '0');
-        return { mm: mm.slice(-2), ss: ss.slice(-2), title: real.code ? `Use code ${real.code}` : 'Flash Deals', sub: 'Limited-time promo available now' };
+  function getActiveAdminPromo() {
+    const now = Date.now();
+    // 1. Check live window.PROMOS loaded from Supabase papalita_promo_codes
+    if (Array.isArray(window.PROMOS) && window.PROMOS.length) {
+      const valid = window.PROMOS.filter((p) => {
+        if (!p || p.active === false) return false;
+        const exp = Date.parse(p.expires_at || '');
+        return Number.isFinite(exp) && exp > now;
+      }).sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at));
+      if (valid.length) {
+        const p = valid[0];
+        const diffSec = Math.max(0, Math.floor((Date.parse(p.expires_at) - now) / 1000));
+        const hrs = Math.floor(diffSec / 3600);
+        const mins = Math.floor((diffSec % 3600) / 60);
+        const secs = diffSec % 60;
+        const left = hrs >= 24
+          ? { mm: `${Math.floor(hrs / 24)}d`, ss: `${hrs % 24}h` }
+          : hrs > 0
+            ? { mm: String(hrs).padStart(2, '0'), ss: String(mins).padStart(2, '0') }
+            : { mm: String(mins).padStart(2, '0'), ss: String(secs).padStart(2, '0') };
+        return {
+          mm: left.mm,
+          ss: left.ss,
+          title: p.title || (p.code ? `Voucher ${p.code}` : 'New Voucher'),
+          sub: p.code ? `Use code ${p.code}` : 'Active promo available now'
+        };
       }
     }
-    const now = new Date();
-    const minsLeft = 59 - now.getMinutes();
-    const secsLeft = 59 - now.getSeconds();
-    return {
-      mm: String(minsLeft).padStart(2, '0'),
-      ss: String(secsLeft).padStart(2, '0'),
-      title: 'Flash Deals',
-      sub: 'Limited-time offers & vouchers'
-    };
+    // 2. Fallback to already-rendered real #pp-home-voucher if visible
+    const voucher = document.querySelector('#pp-home-voucher:not([hidden])');
+    if (voucher) {
+      const clockText = voucher.querySelector('[data-voucher-clock]')?.textContent?.trim() || '';
+      const code = voucher.querySelector('code')?.textContent?.trim() || '';
+      const nums = clockText.match(/\d+/g);
+      if (nums && nums.length >= 2) {
+        const mm = nums.length >= 3 ? String(nums[0]).padStart(2, '0') : nums[0].padStart(2, '0');
+        const ss = nums[nums.length - 1].padStart(2, '0');
+        return {
+          mm: mm.slice(-2),
+          ss: ss.slice(-2),
+          title: code ? `Voucher ${code}` : 'New Voucher',
+          sub: 'Limited-time promo available now'
+        };
+      }
+    }
+    return null;
   }
 
   let barEl = null;
@@ -3563,8 +3582,9 @@ main {
   let lastSS = '';
 
   function ensureBar() {
-    if (isDismissed() || !isBrowsingRoute()) {
-      if (barEl) { barEl.remove(); barEl = null; }
+    const promo = getActiveAdminPromo();
+    if (isDismissed() || !isBrowsingRoute() || !promo) {
+      if (barEl) { barEl.remove(); barEl = null; lastMM = ''; lastSS = ''; }
       return;
     }
     if (!barEl || !barEl.isConnected) {
@@ -3572,19 +3592,19 @@ main {
       barEl.className = 'pp-flash-bar';
       barEl.id = 'pp-flash-bar';
       barEl.setAttribute('role', 'region');
-      barEl.setAttribute('aria-label', 'Flash Deals countdown');
+      barEl.setAttribute('aria-label', 'Active voucher countdown');
       barEl.innerHTML = `
         <span class="pp-flash-clock">${CLOCK_SVG}</span>
         <div class="pp-flash-copy">
-          <b data-pp-flash-title>Flash Deals</b>
-          <small data-pp-flash-sub>Limited-time offers &amp; vouchers</small>
+          <b data-pp-flash-title></b>
+          <small data-pp-flash-sub></small>
         </div>
         <div class="pp-flash-timer" aria-live="off">
           <div class="pp-flash-box" data-pp-mm><span>00</span></div>
           <span class="pp-flash-sep">:</span>
           <div class="pp-flash-box" data-pp-ss><span>00</span></div>
         </div>
-        <button type="button" class="pp-flash-close" aria-label="Close Flash Deals">&times;</button>`;
+        <button type="button" class="pp-flash-close" aria-label="Close voucher alert">&times;</button>`;
       barEl.addEventListener('click', (e) => {
         if (e.target.closest('.pp-flash-close')) return;
         window.location.hash = '#/promos';
@@ -3600,7 +3620,7 @@ main {
       });
       document.body.appendChild(barEl);
     }
-    updateClock();
+    updateClock(promo);
   }
 
   function rollBox(box, nextVal) {
@@ -3612,20 +3632,19 @@ main {
     box.classList.add('is-tick');
   }
 
-  function updateClock() {
-    if (!barEl || !barEl.isConnected) return;
-    const { mm, ss, title, sub } = computeCountdown();
+  function updateClock(promo) {
+    if (!barEl || !barEl.isConnected || !promo) return;
     const titleEl = barEl.querySelector('[data-pp-flash-title]');
     const subEl = barEl.querySelector('[data-pp-flash-sub]');
-    if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
-    if (subEl && subEl.textContent !== sub) subEl.textContent = sub;
-    if (mm !== lastMM) {
-      lastMM = mm;
-      rollBox(barEl.querySelector('[data-pp-mm]'), mm);
+    if (titleEl && titleEl.textContent !== promo.title) titleEl.textContent = promo.title;
+    if (subEl && subEl.textContent !== promo.sub) subEl.textContent = promo.sub;
+    if (promo.mm !== lastMM) {
+      lastMM = promo.mm;
+      rollBox(barEl.querySelector('[data-pp-mm]'), promo.mm);
     }
-    if (ss !== lastSS) {
-      lastSS = ss;
-      rollBox(barEl.querySelector('[data-pp-ss]'), ss);
+    if (promo.ss !== lastSS) {
+      lastSS = promo.ss;
+      rollBox(barEl.querySelector('[data-pp-ss]'), promo.ss);
     }
   }
 
@@ -3959,6 +3978,137 @@ main {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncV14);
   else syncV14();
+})();
+</script>
+<script id="papalita-nearby-enhance">
+(() => {
+  let storeMeta = null;
+  let loading = false;
+
+  async function ensureStoreMeta() {
+    if (storeMeta) return storeMeta;
+    if (loading) return null;
+    if (!window.PAPALITA_DB) return null;
+    loading = true;
+    try {
+      const { data, error } = await window.PAPALITA_DB
+        .from('stores')
+        .select('id,name,logo_url,is_open')
+        .eq('status', 'approved');
+      if (!error && Array.isArray(data)) {
+        const byId = new Map();
+        const byName = new Map();
+        data.forEach((s) => {
+          byId.set(String(s.id), s);
+          if (s.name) byName.set(String(s.name).trim().toLowerCase(), s);
+        });
+        storeMeta = { byId, byName };
+      }
+    } catch {}
+    loading = false;
+    return storeMeta;
+  }
+
+  function initialsOf(name) {
+    const parts = String(name || 'S').trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'P';
+  }
+
+  function applyNearbyCards() {
+    const path = (location.hash.slice(1) || '/').split('?')[0];
+    if (path !== '/nearby') return;
+    const grid = document.querySelector('main#view .grid');
+    if (!grid) return;
+    grid.classList.add('pp-nearby-grid');
+
+    grid.querySelectorAll(':scope > article.panel').forEach((card) => {
+      const openBtn = card.querySelector('button[data-a="rest"]');
+      const mapLink = card.querySelector('a[href*="google.com/maps"]');
+      const storeId = openBtn?.dataset?.id || '';
+      const rawHeading = card.querySelector('h2');
+      const storeName = rawHeading?.textContent?.trim() || 'Store';
+      const meta = storeMeta ? (storeMeta.byId.get(String(storeId)) || storeMeta.byName.get(storeName.toLowerCase())) : null;
+      const logoUrl = meta?.logo_url || '';
+      const isOpen = meta ? meta.is_open !== false : true;
+
+      if (card.dataset.ppNearbyDone !== '1') {
+        card.dataset.ppNearbyDone = '1';
+        const addrEl = card.querySelector('p.mu.sm');
+        const addrText = addrEl?.textContent?.trim() || 'Address not supplied by the store.';
+
+        const head = document.createElement('div');
+        head.className = 'pp-nearby-head';
+        const logoBox = document.createElement('div');
+        logoBox.className = 'pp-nearby-logo';
+        logoBox.textContent = initialsOf(storeName);
+
+        const info = document.createElement('div');
+        info.className = 'pp-nearby-meta';
+        if (rawHeading) info.appendChild(rawHeading);
+        const state = document.createElement('span');
+        state.className = 'pp-nearby-state' + (isOpen ? '' : ' is-closed');
+        state.textContent = isOpen ? 'Open' : 'Closed';
+        info.appendChild(state);
+
+        head.appendChild(logoBox);
+        head.appendChild(info);
+
+        const addr = document.createElement('p');
+        addr.className = 'pp-nearby-addr';
+        addr.textContent = addrText;
+        addrEl?.remove();
+
+        const acts = document.createElement('div');
+        acts.className = 'pp-nearby-acts';
+        if (openBtn) acts.appendChild(openBtn);
+        if (mapLink) acts.appendChild(mapLink);
+
+        card.innerHTML = '';
+        card.appendChild(head);
+        card.appendChild(addr);
+        card.appendChild(acts);
+      }
+
+      if (meta) {
+        const stateEl = card.querySelector('.pp-nearby-state');
+        if (stateEl) {
+          stateEl.classList.toggle('is-closed', !isOpen);
+          stateEl.textContent = isOpen ? 'Open' : 'Closed';
+        }
+        const logoBox = card.querySelector('.pp-nearby-logo');
+        if (logoBox && logoUrl && !logoBox.querySelector('img')) {
+          const img = document.createElement('img');
+          img.src = logoUrl;
+          img.alt = storeName;
+          img.loading = 'lazy';
+          img.onerror = () => { logoBox.textContent = initialsOf(storeName); };
+          logoBox.textContent = '';
+          logoBox.appendChild(img);
+        }
+      }
+    });
+  }
+
+  async function syncNearby() {
+    const path = (location.hash.slice(1) || '/').split('?')[0];
+    if (path !== '/nearby') return;
+    applyNearbyCards();
+    if (!storeMeta) {
+      await ensureStoreMeta();
+      applyNearbyCards();
+    }
+  }
+
+  window.addEventListener('hashchange', syncNearby);
+  let q = false;
+  new MutationObserver(() => {
+    if (q) return;
+    q = true;
+    setTimeout(() => requestAnimationFrame(() => { q = false; syncNearby(); }), 160);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncNearby);
+  else syncNearby();
 })();
 </script>
 </body>
