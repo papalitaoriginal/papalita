@@ -2023,7 +2023,7 @@ main {
 </style>
 <link rel="stylesheet" href="customer-auth.css?v=20261110-splash">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="customer-glass.css?v=20261229-fpg16">
+<link rel="stylesheet" href="customer-glass.css?v=20261229-fpg17">
 <script src="js/customer-motion.js?v=20261107-customer-v8"></script>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -2412,10 +2412,16 @@ main {
     }
   }
 
+  function getPriorityFee() {
+    return Number(window.__ppPriorityFee) > 0 ? 20 : 0;
+  }
+
   function syncCheckoutFee() {
+    const priorityFee = getPriorityFee();
+
     // 1. New Checkout Summary (.ck-sum) + Sticky Dock (.ck-dock-total)
     document.querySelectorAll('.ck-sum').forEach((sumEl) => {
-      const rows = Array.from(sumEl.querySelectorAll(':scope > .ck-sum-r:not(.ck-sum-tot):not([data-pp-fee-row])'));
+      const rows = Array.from(sumEl.querySelectorAll(':scope > .ck-sum-r:not(.ck-sum-tot):not([data-pp-fee-row]):not([data-pp-priority-row])'));
       const totRow = sumEl.querySelector(':scope > .ck-sum-r.ck-sum-tot');
       if (!rows.length || !totRow) return;
 
@@ -2439,7 +2445,7 @@ main {
       });
 
       const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
-      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges) * 100) / 100);
+      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges + priorityFee) * 100) / 100);
 
       let feeRow = sumEl.querySelector(':scope > [data-pp-fee-row]');
       if (!feeRow) {
@@ -2453,6 +2459,24 @@ main {
       const nextFeeText = formatPeso(fee);
       if (feeRow.lastElementChild.textContent !== nextFeeText) {
         feeRow.lastElementChild.textContent = nextFeeText;
+      }
+
+      let prioRow = sumEl.querySelector(':scope > [data-pp-priority-row]');
+      if (priorityFee > 0) {
+        if (!prioRow) {
+          prioRow = document.createElement('div');
+          prioRow.className = 'ck-sum-r';
+          prioRow.setAttribute('data-pp-priority-row', '1');
+          prioRow.innerHTML = `<span class="pp-fee-label"><span>Priority order (ASAP)</span><small class="pp-fee-sub">Prepared and dispatched first</small></span><span></span>`;
+          const divider = sumEl.querySelector(':scope > .ck-divider');
+          sumEl.insertBefore(prioRow, divider || totRow);
+        }
+        const prioText = formatPeso(priorityFee);
+        if (prioRow.lastElementChild.textContent !== prioText) {
+          prioRow.lastElementChild.textContent = prioText;
+        }
+      } else if (prioRow) {
+        prioRow.remove();
       }
 
       if (!feeUnknown) {
@@ -2469,7 +2493,7 @@ main {
 
     // 2. Legacy Summary (.sum)
     document.querySelectorAll('.sum').forEach((sumEl) => {
-      const rows = Array.from(sumEl.querySelectorAll(':scope > div.r:not(.tot):not([data-pp-fee-row])'));
+      const rows = Array.from(sumEl.querySelectorAll(':scope > div.r:not(.tot):not([data-pp-fee-row]):not([data-pp-priority-row])'));
       const totRow = sumEl.querySelector(':scope > div.r.tot');
       if (!rows.length || !totRow) return;
 
@@ -2488,7 +2512,7 @@ main {
       });
 
       const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
-      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges) * 100) / 100);
+      const newTotal = Math.max(0, Math.round((subtotal + fee + otherCharges + priorityFee) * 100) / 100);
 
       let feeRow = sumEl.querySelector(':scope > [data-pp-fee-row]');
       if (!feeRow) {
@@ -2501,6 +2525,23 @@ main {
       const nextFeeText = formatPeso(fee);
       if (feeRow.lastElementChild.textContent !== nextFeeText) {
         feeRow.lastElementChild.textContent = nextFeeText;
+      }
+
+      let prioRow = sumEl.querySelector(':scope > [data-pp-priority-row]');
+      if (priorityFee > 0) {
+        if (!prioRow) {
+          prioRow = document.createElement('div');
+          prioRow.className = 'r';
+          prioRow.setAttribute('data-pp-priority-row', '1');
+          prioRow.innerHTML = `<span class="pp-fee-label"><span>Priority order (ASAP)</span><small class="pp-fee-sub">Prepared and dispatched first</small></span><span></span>`;
+          sumEl.insertBefore(prioRow, totRow);
+        }
+        const prioText = formatPeso(priorityFee);
+        if (prioRow.lastElementChild.textContent !== prioText) {
+          prioRow.lastElementChild.textContent = prioText;
+        }
+      } else if (prioRow) {
+        prioRow.remove();
       }
 
       const nextTotText = formatPeso(newTotal);
@@ -2554,7 +2595,8 @@ main {
     });
   }
 
-  // 4. Iapil ang 12% service fee sa Supabase order insert payload
+  // 4. Include 12% service fee and optional +₱20 ASAP priority fee in Supabase order payload
+  window.addEventListener('pp-priority-change', () => syncCheckoutFee());
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input?.url || '';
@@ -2572,9 +2614,10 @@ main {
           if (subtotal <= 0) return order;
 
           const fee = Math.round(subtotal * PAPALITA_FEE_RATE * 100) / 100;
+          const priorityFee = getPriorityFee();
           const copy = { ...order, platform_fee: fee, _ppFeeApplied: true };
-          if (typeof copy.total === 'number') copy.total = Math.round((copy.total + fee) * 100) / 100;
-          if (typeof copy.total_amount === 'number') copy.total_amount = Math.round((copy.total_amount + fee) * 100) / 100;
+          if (typeof copy.total === 'number') copy.total = Math.round((copy.total + fee + priorityFee) * 100) / 100;
+          if (typeof copy.total_amount === 'number') copy.total_amount = Math.round((copy.total_amount + fee + priorityFee) * 100) / 100;
           delete copy._ppFeeApplied;
           return copy;
         };
@@ -2929,7 +2972,7 @@ main {
         <div class="pp-confirm-grab"></div>
         <div class="pp-confirm-head">
           <h3>Double-check your order</h3>
-          <p>Sigurado na ka nga sakto ni tanan before i-submit?</p>
+          <p>Please confirm everything looks right before placing your order.</p>
         </div>
 
         <div class="pp-confirm-block">
@@ -3833,9 +3876,18 @@ main {
     try { localStorage.setItem(RATING_KEY, JSON.stringify(obj)); } catch {}
   }
 
-  /* ---------------- #2: SCHEDULE FOR LATER TIME PICKER ---------------- */
-  let schedMode = 'asap'; // 'asap' | 'later'
+  /* ---------------- #2: ORDER TIMING (STANDARD / ASAP +₱20 / SCHEDULE) ---------------- */
+  let schedMode = 'standard'; // 'standard' | 'priority' | 'later'
   let schedTime = '';
+  const TIMING_KEY = 'papalita-order-timing-v1';
+  try {
+    const savedTiming = JSON.parse(sessionStorage.getItem(TIMING_KEY) || '{}');
+    if (savedTiming.mode === 'standard' || savedTiming.mode === 'priority' || savedTiming.mode === 'later') {
+      schedMode = savedTiming.mode;
+    }
+    if (typeof savedTiming.time === 'string') schedTime = savedTiming.time;
+  } catch {}
+  window.__ppPriorityFee = schedMode === 'priority' ? 20 : 0;
 
   function formatTimeLabel(date) {
     return date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
@@ -3862,17 +3914,32 @@ main {
     return formatTimeLabel(d);
   }
   function syncScheduleToNote() {
+    window.__ppPriorityFee = schedMode === 'priority' ? 20 : 0;
+    try {
+      sessionStorage.setItem(TIMING_KEY, JSON.stringify({ mode: schedMode, time: schedTime }));
+    } catch {}
+    window.dispatchEvent(new CustomEvent('pp-priority-change'));
+
     const di = document.getElementById('di');
     if (!di) return;
-    const cleaned = di.value.replace(/\s*\[Schedule:\s*[^\]]+\]/gi, '').trim();
-    const next = schedMode === 'later' && schedTime
-      ? (cleaned ? `${cleaned} [Schedule: Today, ${toDisplayTime(schedTime)}]` : `[Schedule: Today, ${toDisplayTime(schedTime)}]`)
-      : cleaned;
+    const cleaned = di.value
+      .replace(/\s*\[Schedule:\s*[^\]]+\]/gi, '')
+      .replace(/\s*\[ASAP Priority:\s*[^\]]+\]/gi, '')
+      .trim();
+    let tag = '';
+    if (schedMode === 'priority') tag = '[ASAP Priority: +₱20.00]';
+    else if (schedMode === 'later' && schedTime) tag = `[Schedule: Today, ${toDisplayTime(schedTime)}]`;
+    const next = tag ? (cleaned ? `${cleaned} ${tag}` : tag) : cleaned;
     if (next !== di.value) {
       di.value = next;
       di.dispatchEvent(new Event('input', { bubbles: true }));
       di.dispatchEvent(new Event('change', { bubbles: true }));
     }
+  }
+  function badgeLabelForMode() {
+    if (schedMode === 'priority') return 'Priority · +₱20';
+    if (schedMode === 'later' && schedTime) return `Today, ${toDisplayTime(schedTime)}`;
+    return 'Standard';
   }
   function enhanceSchedulePicker() {
     const page = document.querySelector('.ck-page');
@@ -3890,12 +3957,14 @@ main {
     card.innerHTML = `
       <div class="pp-schedule-head">
         <span class="pp-schedule-title">${CLOCK_ICO}<span>Delivery / pick-up time</span></span>
-        <span class="pp-schedule-badge" data-pp-sched-badge>${schedMode === 'later' && schedTime ? 'Today, ' + esc(toDisplayTime(schedTime)) : 'ASAP'}</span>
+        <span class="pp-schedule-badge" data-pp-sched-badge>${esc(badgeLabelForMode())}</span>
       </div>
       <div class="pp-schedule-seg" role="tablist">
-        <button type="button" data-pp-smode="asap" class="${schedMode === 'asap' ? 'on' : ''}">ASAP</button>
-        <button type="button" data-pp-smode="later" class="${schedMode === 'later' ? 'on' : ''}">Schedule for later</button>
+        <button type="button" data-pp-smode="standard" class="${schedMode === 'standard' ? 'on' : ''}">Standard</button>
+        <button type="button" data-pp-smode="priority" class="${schedMode === 'priority' ? 'on' : ''}">ASAP (+₱20)</button>
+        <button type="button" data-pp-smode="later" class="${schedMode === 'later' ? 'on' : ''}">Schedule</button>
       </div>
+      <p class="pp-priority-note" data-pp-priority-note ${schedMode === 'priority' ? '' : 'hidden'}>Priority order selected — ₱20.00 is added so your order is prepared and dispatched first.</p>
       <div class="pp-schedule-body" ${schedMode === 'later' ? '' : 'hidden'}>
         <div class="pp-schedule-slots">
           ${slots.map((s) => `<button type="button" class="pp-slot-btn ${schedTime === s.val ? 'on' : ''}" data-pp-slot="${esc(s.val)}">${esc(s.label)}</button>`).join('')}
@@ -3910,8 +3979,10 @@ main {
 
     const syncUI = () => {
       const badge = card.querySelector('[data-pp-sched-badge]');
-      if (badge) badge.textContent = schedMode === 'later' && schedTime ? `Today, ${toDisplayTime(schedTime)}` : 'ASAP';
+      if (badge) badge.textContent = badgeLabelForMode();
       card.querySelectorAll('[data-pp-smode]').forEach((b) => b.classList.toggle('on', b.dataset.ppSmode === schedMode));
+      const prioNote = card.querySelector('[data-pp-priority-note]');
+      if (prioNote) prioNote.hidden = schedMode !== 'priority';
       const body = card.querySelector('.pp-schedule-body');
       if (body) body.hidden = schedMode !== 'later';
       card.querySelectorAll('[data-pp-slot]').forEach((b) => b.classList.toggle('on', b.dataset.ppSlot === schedTime));
@@ -3936,6 +4007,7 @@ main {
         syncUI();
       }
     });
+    syncScheduleToNote();
   }
 
   /* ---------------- #4: ORDER RATING & QUICK FEEDBACK ---------------- */
@@ -4266,76 +4338,15 @@ main {
 <script id="papalita-contact-and-version">
 (() => {
   const APP_VER = '1.5.0';
-  const PHONE = '09243873785';
-  const DIAL = '+639243873785';
-  const EMAIL = 'papalitaoriginal@gmail.com';
-  const EMAIL_URL = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(EMAIL);
 
-  const ICO_PHONE = '<svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11.2 19a19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.8.7a2 2 0 0 1 1.7 2Z"/></svg>';
-  const ICO_MSG = '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-  const ICO_MAIL = '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>';
-
-  function upgradeHomeContactFooter() {
+  function tidyHomeFooter() {
     const footer = document.querySelector('main#view footer.pp-customer-footer');
-    if (!footer || footer.dataset.ppContactV15 === '1') return;
-    footer.dataset.ppContactV15 = '1';
-    footer.classList.add('pp-contact-redesigned');
+    if (!footer || footer.dataset.ppFooterClean === '1') return;
+    footer.dataset.ppFooterClean = '1';
+    footer.classList.remove('pp-contact-redesigned');
 
-    const aboutBtn = footer.querySelector('button[data-a="about-papalita"]');
     const legalBtn = footer.querySelector('button[data-papalita-legal]');
-    const supportLink = footer.querySelector('a[href="#/support"]');
-
-    const head = document.createElement('div');
-    head.className = 'pp-contact-head';
-    head.innerHTML = `
-      <div class="pp-contact-head-copy">
-        <span class="pp-contact-kicker">Support &amp; Inquiries</span>
-        <h2>Contact Papalita</h2>
-        <p>Need help with an order, delivery, or store listing in Alegria? Reach us directly.</p>
-      </div>
-      <span class="pp-ver-badge">v${APP_VER}</span>
-    `;
-
-    const grid = document.createElement('div');
-    grid.className = 'pp-contact-grid';
-    grid.innerHTML = `
-      <a class="pp-contact-tile" href="tel:${DIAL}">
-        <span class="pp-contact-tile-ic" aria-hidden="true">${ICO_PHONE}</span>
-        <span class="pp-contact-tile-copy"><b>Call us</b><small>${PHONE}</small></span>
-      </a>
-      <a class="pp-contact-tile" href="sms:${DIAL}">
-        <span class="pp-contact-tile-ic" aria-hidden="true">${ICO_MSG}</span>
-        <span class="pp-contact-tile-copy"><b>Text SMS</b><small>${PHONE}</small></span>
-      </a>
-      <a class="pp-contact-tile" href="${EMAIL_URL}" target="_blank" rel="noopener">
-        <span class="pp-contact-tile-ic" aria-hidden="true">${ICO_MAIL}</span>
-        <span class="pp-contact-tile-copy"><b>Email us</b><small>${EMAIL}</small></span>
-      </a>
-    `;
-
-    const foot = document.createElement('div');
-    foot.className = 'pp-contact-foot';
-    const links = document.createElement('nav');
-    links.className = 'pp-contact-links';
-    links.setAttribute('aria-label', 'Footer');
-    if (aboutBtn) links.appendChild(aboutBtn);
-    if (supportLink) {
-      supportLink.textContent = 'Help & FAQ';
-      links.appendChild(supportLink);
-    }
-    if (legalBtn) links.appendChild(legalBtn);
-
-    const brand = document.createElement('span');
-    brand.className = 'pp-contact-brand';
-    brand.textContent = `Papalita · Version ${APP_VER}`;
-
-    foot.appendChild(links);
-    foot.appendChild(brand);
-
-    footer.innerHTML = '';
-    footer.appendChild(head);
-    footer.appendChild(grid);
-    footer.appendChild(foot);
+    if (legalBtn) legalBtn.textContent = 'Terms & Privacy Policy';
   }
 
   function patchVersionLabels() {
@@ -4357,7 +4368,7 @@ main {
   }
 
   function sync() {
-    upgradeHomeContactFooter();
+    tidyHomeFooter();
     patchVersionLabels();
   }
 
