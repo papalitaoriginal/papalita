@@ -1042,14 +1042,24 @@ html.dark .pp-home-voucher.pp-paper-ticket {
   --bg: transparent;
   --card: var(--glass-bg-solid);
   --ink: var(--ink);
+  --tx: var(--ink);
   --mu: var(--mu);
+  --m: var(--mu);
   --line: var(--ln);
   --soft: var(--sf);
   --green: var(--or);
   --green-d: var(--or-d);
   --green-s: var(--or-s);
+  --gd: #004430;
   background: transparent !important;
   color: var(--ink) !important;
+}
+html.dark .ck-page {
+  --tx: #eef5f1;
+  --m: #9eb5aa;
+  --soft: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.14);
+  --gd: #0f9d6b;
 }
 .ck-head {
   background: var(--glass-bg-nav) !important;
@@ -3332,6 +3342,412 @@ html.dark .pp-nearby-acts button.btn[data-a="rest"] {
   border: 1px solid var(--ln) !important;
 }
 
+/* ---------- 20. fpg16 (v1.5.0): CART DARK-MODE CONTRAST, CONTACT REDESIGN & ICON-FREE NOTIF TOAST ---------- */
 
+/* Keep notification toast consistent & icon-free with no red accent */
+.pn-status-toast .pn-avatar {
+  display: none !important;
+}
+.pn-status-toast {
+  border-color: rgba(0, 104, 68, 0.24) !important;
+}
 
+/* Ensure Cart/Checkout text, Tip your rider, inputs, vouchers, warnings & totals are crisp in light & dark mode */
+.ck-page .ck-card,
+.ck-page .ck-card h2,
+.ck-page .ck-card h3,
+.ck-page .ck-card b,
+.ck-page .ck-card strong,
+.ck-page .ck-tip-head b,
+.ck-page .ck-store-id b,
+.ck-page .ck-addr-title b,
+.ck-page .ck-item-top,
+.ck-page .ck-item-top b,
+.ck-page .ck-item-price,
+.ck-page .ck-qty span,
+.ck-page .ck-v-title,
+.ck-page .ck-code-chip,
+.ck-page .ck-pay-copy b,
+.ck-page .ck-input-row label,
+.ck-page .ck-sum-r,
+.ck-page .ck-sum-r span,
+.ck-page .ck-sum-tot,
+.ck-page .ck-sum-tot span {
+  color: var(--ink) !important;
+}
+.ck-page .ck-tip-head .mu,
+.ck-page .ck-tip-head span,
+.ck-page .ck-item-sub,
+.ck-page .ck-addr-text,
+.ck-page .ck-addr-meta,
+.ck-page .ck-voucher-copy small,
+.ck-page .ck-voucher-copy .ck-v-sub,
+.ck-page .ck-pay-copy small,
+.ck-page .ck-label,
+.ck-page .ck-tax-note,
+.ck-page .ck-terms,
+.ck-page .ck-quote,
+.ck-page .mu {
+  color: var(--mu) !important;
+}
+.ck-page .ck-sum-disc,
+.ck-page .ck-sum-disc span,
+.ck-page .ck-free,
+.ck-page .ck-voucher-copy .ck-v-save,
+.ck-page .ck-change,
+.ck-page .ck-item-links button:not(.rm) {
+  color: var(--or) !important;
+}
+html.dark .ck-page .ck-sum-disc,
+html.dark .ck-page .ck-sum-disc span,
+html.dark .ck-page .ck-free,
+html.dark .ck-page .ck-voucher-copy .ck-v-save,
+html.dark .ck-page .ck-change,
+html.dark .ck-page .ck-item-links button:not(.rm) {
+  color: #34d399 !important;
+}
+.ck-page .ck-tip-chip {
+  background: var(--input-well) !important;
+  border: 1px solid var(--ln) !important;
+  color: var(--ink) !important;
+}
+.ck-page .ck-tip-chip.on {
+  background: linear-gradient(135deg, #004430, #006844) !important;
+  border-color: #006844 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px -6px rgba(0, 68, 48, 0.5) !important;
+}
+html.dark .ck-page .ck-tip-chip.on {
+  background: linear-gradient(135deg, #0f9d6b, #006844) !important;
+  border-color: #2ec28c !important;
+  color: #ffffff !important;
+}
+.ck-page .ck-in,
+.ck-page textarea.ck-ta,
+.ck-page input.ck-in {
+  background: var(--input-well) !important;
+  border: 1px solid var(--ln) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+.ck-page .ck-in::placeholder,
+.ck-page textarea.ck-ta::placeholder {
+  color: var(--mu) !important;
+  -webkit-text-fill-color: var(--mu) !important;
+  opacity: 0.9 !important;
+}
+.ck-page .ck-in:focus,
+.ck-page textarea.ck-ta:focus {
+  border-color: var(--or) !important;
+  box-shadow: 0 0 0 3px rgba(0, 104, 68, 0.16) !important;
+}
+.ck-page .ck-voucher-ic small {
+  color: inherit !important;
+}
+html.dark .ck-page .ck-voucher-ic {
+  background: rgba(46, 194, 140, 0.18) !important;
+  color: #34d399 !important;
+}
+.ck-page .ck-voucher-card.is-applied {
+  background: rgba(0, 104, 68, 0.08) !important;
+  border-color: rgba(0, 104, 68, 0.34) !important;
+}
+html.dark .ck-page .ck-voucher-card.is-applied {
+  background: rgba(15, 157, 107, 0.16) !important;
+  border-color: rgba(46, 194, 140, 0.42) !important;
+}
+.ck-page .ck-pin-chip {
+  background: var(--glass-bg-solid) !important;
+  border: 1px solid var(--glass-border) !important;
+  color: var(--ink) !important;
+}
+.ck-page .ck-quote {
+  background: var(--input-well) !important;
+  border: 1px solid var(--ln) !important;
+}
+.ck-page .ck-warn {
+  background: rgba(245, 184, 46, 0.16) !important;
+  border: 1px solid rgba(217, 154, 15, 0.32) !important;
+  color: #7a5204 !important;
+}
+html.dark .ck-page .ck-warn {
+  background: rgba(245, 184, 46, 0.14) !important;
+  border-color: rgba(251, 191, 36, 0.34) !important;
+  color: #fde68a !important;
+}
+.ck-page .ck-warn-err {
+  background: rgba(185, 28, 28, 0.12) !important;
+  border: 1px solid rgba(220, 38, 38, 0.28) !important;
+  color: #991b1b !important;
+}
+html.dark .ck-page .ck-warn-err {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.34) !important;
+  color: #fecaca !important;
+}
+html.dark .ck-page .ck-min-warn {
+  color: #fbbf24 !important;
+}
+.ck-confirm {
+  background: var(--glass-bg-solid) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--glass-border) !important;
+  backdrop-filter: blur(36px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(195%) !important;
+}
+.ck-confirm h2 { color: var(--ink) !important; }
+.ck-confirm p { color: var(--mu) !important; }
+html.dark .ck-page .ck-qty button {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #34d399 !important;
+}
+html.dark .ck-page .ck-pill-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #eef5f1 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+html.dark .ck-page .ck-v-btn,
+html.dark .ck-page .ck-pill-dark {
+  background: linear-gradient(135deg, #0f9d6b, #006844) !important;
+  color: #ffffff !important;
+}
+html.dark .ck-page .ck-clear,
+html.dark .ck-page .ck-item-links .rm,
+html.dark .ck-page .ck-link-rm,
+html.dark .ck-page .ck-voucher-copy .ck-v-err {
+  color: #fca5a5 !important;
+}
+html.dark .papa-live-map-dialog {
+  --tk-bg: #081c14;
+  --tk-ink: #eef5f1;
+  --tk-mu: #9eb5aa;
+  --tk-green: #2ec28c;
+  --tk-dark: #004430;
+  --tk-lime: #1ec289;
+}
 
+/* Redesigned Home Contact Card (replaces plain bottom footer) */
+.pp-customer-footer.pp-contact-redesigned {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  margin-top: 26px !important;
+  padding: 18px !important;
+  border-radius: 22px !important;
+  border: 1px solid var(--glass-border) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-highlight), 0 12px 30px -16px rgba(0, 56, 39, 0.22) !important;
+  color: var(--ink) !important;
+}
+html.dark .pp-customer-footer.pp-contact-redesigned {
+  box-shadow: var(--glass-highlight), 0 16px 36px -16px rgba(0, 0, 0, 0.55) !important;
+}
+.pp-contact-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pp-contact-head-copy {
+  min-width: 0;
+}
+.pp-contact-kicker {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--or);
+  margin-bottom: 3px;
+}
+html.dark .pp-contact-kicker {
+  color: #34d399;
+}
+.pp-contact-head h2 {
+  margin: 0 !important;
+  font-family: var(--font-display);
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink) !important;
+}
+.pp-contact-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--mu);
+}
+.pp-ver-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: var(--or-s);
+  border: 1px solid rgba(0, 104, 68, 0.22);
+  color: var(--or);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html.dark .pp-ver-badge {
+  background: rgba(46, 194, 140, 0.14);
+  border-color: rgba(46, 194, 140, 0.32);
+  color: #34d399;
+}
+.pp-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .pp-contact-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.pp-contact-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-height: 62px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--input-well);
+  border: 1px solid var(--ln);
+  color: var(--ink) !important;
+  text-decoration: none !important;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+@media (max-width: 480px) {
+  .pp-contact-tile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 11px;
+    min-height: 52px;
+  }
+}
+.pp-contact-tile:hover {
+  border-color: rgba(0, 104, 68, 0.42);
+  transform: translateY(-1px);
+}
+.pp-contact-tile:active {
+  transform: scale(0.985);
+}
+.pp-contact-tile-ic {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #004430, #006844);
+  color: #ffffff;
+  margin-bottom: 3px;
+}
+@media (max-width: 480px) {
+  .pp-contact-tile-ic {
+    margin-bottom: 0;
+  }
+}
+html.dark .pp-contact-tile-ic {
+  background: linear-gradient(135deg, #0f9d6b, #006844);
+}
+.pp-contact-tile-ic svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pp-contact-tile-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pp-contact-tile b {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.pp-contact-tile small {
+  font-size: 11px;
+  color: var(--mu);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-contact-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ln);
+  font-size: 11.5px;
+  color: var(--mu);
+}
+.pp-contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.pp-contact-links a,
+.pp-contact-links button {
+  min-height: 32px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ink) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+  text-decoration: none !important;
+}
+.pp-contact-links a:hover,
+.pp-contact-links button:hover {
+  color: var(--or) !important;
+}
+.pp-contact-brand {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mu);
+}
+.pp-about-ver {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  background: var(--or-s);
+  color: var(--or);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+html.dark .pp-about-ver {
+  color: #34d399;
+}
+
+/* Support page (#/support) contact rows polish */
+main#view .panel a.li[href^="tel:"],
+main#view .panel a.li[href^="sms:"],
+main#view .panel a.li[href^="mailto:"],
+main#view .panel a.li[href*="mail.google.com"] {
+  border-radius: 14px !important;
+  padding: 12px 10px !important;
+  margin-top: 6px !important;
+  border: 1px solid var(--ln) !important;
+  background: var(--input-well) !important;
+}
